@@ -21,7 +21,7 @@ import {
   zonedToUtc,
 } from "./reminder-types";
 import { channelStatus, sendAll, type SendTargets } from "./reminder-notify";
-import { COACH_MODEL, coachReady, coachText, generateCoach } from "./reminder-coach";
+import { coachModelLabel, coachReady, coachText, generateCoach } from "./reminder-coach";
 import { COACH_TONES, type CoachTone } from "./reminder-types";
 
 /** Server-only logic for the admin Reminders page and the every-minute runner. */
@@ -83,7 +83,7 @@ export function publicSettings(s: SettingsRow): ReminderSettings {
 
 export async function settingsPayload() {
   const s = await getSettingsRow();
-  return { settings: publicSettings(s), channels: channelStatus(targetsOf(s)), ai: { ready: coachReady(), model: COACH_MODEL } };
+  return { settings: publicSettings(s), channels: channelStatus(targetsOf(s)), ai: { ready: coachReady(), model: coachModelLabel() } };
 }
 
 // ------------------------------------------------------------------ validation

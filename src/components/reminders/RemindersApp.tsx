@@ -323,7 +323,7 @@ export default function RemindersApp() {
           );
         })}
         <span
-          title={data.ai.ready ? `Talking ideas by ${data.ai.model}` : "Add ANTHROPIC_API_KEY in Vercel to switch on talking ideas"}
+          title={data.ai.ready ? `Talking ideas by ${data.ai.model}` : "Add GEMINI_API_KEY (free) or ANTHROPIC_API_KEY in Vercel to switch on talking ideas"}
           className={`rounded-full px-3 py-1 font-semibold ${data.ai.ready ? "bg-violet-50 text-violet-800" : "bg-amber-50 text-amber-800"}`}
         >
           ✨ Talking ideas <span className="font-normal opacity-80">{data.ai.ready ? "ready" : "not set up"}</span>
@@ -756,7 +756,7 @@ function CoachPanel({ r, ai, busy, onCoach, flash }: { r: Reminder } & CoachProp
         onClick={() => onCoach(r, tone)}
         className="rounded-full bg-violet-700 px-3 py-1 font-bold text-white hover:bg-violet-800 disabled:opacity-50"
       >
-        {busy ? "Claude is writing…" : c ? "✨ Rewrite ideas" : "✨ Get talking ideas"}
+        {busy ? "Writing ideas…" : c ? "✨ Rewrite ideas" : "✨ Get talking ideas"}
       </button>
     </div>
   );
@@ -780,11 +780,11 @@ function CoachPanel({ r, ai, busy, onCoach, flash }: { r: Reminder } & CoachProp
     <div className="mt-3 rounded-xl border border-violet-200 bg-violet-50/50 p-3 text-sm text-ink sm:p-4">
       {!ai.ready && !c && (
         <p className="text-xs text-amber-800">
-          Talking ideas need an Anthropic (Claude) API key. Add <code>ANTHROPIC_API_KEY</code> in Vercel → Project → Settings → Environment Variables and
-          redeploy — the setup steps are at the bottom of this page.
+          Talking ideas need an AI key. Add a free Google Gemini key as <code>GEMINI_API_KEY</code> (or a Claude key as <code>ANTHROPIC_API_KEY</code>) in
+          Vercel → Project → Settings → Environment Variables and redeploy — the setup steps are at the bottom of this page.
         </p>
       )}
-      {busy && !c && <p className="animate-pulse text-violet-800">Claude is writing talking ideas…</p>}
+      {busy && !c && <p className="animate-pulse text-violet-800">Writing talking ideas…</p>}
       {c && (
         <div className="space-y-4">
           <p className="font-semibold text-navy">🎯 {c.goal}</p>
@@ -850,7 +850,7 @@ function CoachPanel({ r, ai, busy, onCoach, flash }: { r: Reminder } & CoachProp
             </div>
           )}
           <List title="Tips" items={c.tips} />
-          <p className="text-[11px] text-slate">Written by Claude — check names, dates and prices before you send.</p>
+          <p className="text-[11px] text-slate">Written by AI{ai.model ? ` (${ai.model})` : ""} — check names, dates and prices before you send.</p>
         </div>
       )}
       <div className={c ? "mt-4 border-t border-violet-200 pt-3" : "mt-2"}>{toneRow}</div>
@@ -995,8 +995,13 @@ function SettingsPanel({
             <strong>Email</strong> uses the Gmail account the site already sends from.
           </p>
           <p>
-            <strong>Talking ideas (Claude AI).</strong> Create an account at console.anthropic.com, add a little credit, create an API key, and add it
-            in Vercel as <code>ANTHROPIC_API_KEY</code>, then redeploy. Claude is pay-as-you-go: each set of ideas uses a small amount of your Anthropic credit. New reminders get ideas
+            <strong>Talking ideas (AI) — free with Google Gemini.</strong> Sign in at aistudio.google.com with a Google account, click “Get API key”,
+            create a key, and add it in Vercel as <code>GEMINI_API_KEY</code>, then redeploy. Google's free tier may use what you send to improve its
+            products, so keep private details out of reminder notes.
+          </p>
+          <p>
+            <strong>Or Claude (paid, often better English):</strong> create a key at console.anthropic.com and add it as <code>ANTHROPIC_API_KEY</code>.
+            If both keys are set, Claude is used (add <code>AI_PROVIDER</code> = <code>gemini</code> to keep using Gemini). New reminders get ideas
             automatically, the opening line is added to your SMS / WhatsApp reminder, and the full guide comes in the reminder email.
           </p>
         </div>

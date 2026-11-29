@@ -53,5 +53,8 @@ A daily summary of the day's reminders can go out at a set hour.
   questions, replies to likely objections, closing, useful vocabulary, and ready-to-send SMS / WhatsApp drafts
   (tone: friendly / professional / polite but firm). Written automatically when a reminder is saved (or when it
   goes off, if missing); "Rewrite ideas" on the page. The reminder SMS/WhatsApp includes the opening line; the
-  email includes the whole guide. Needs `ANTHROPIC_API_KEY` in Vercel (`ANTHROPIC_MODEL` optional, default
-  `claude-sonnet-5-5`). Stored in `reminders.coach` (`supabase/migrations/0004_reminder_coach.sql`).
+  email includes the whole guide. Needs an AI key in Vercel:
+  `GEMINI_API_KEY` (Google Gemini free tier, key from aistudio.google.com; `GEMINI_MODEL` optional, default
+  `gemini-3.8-flash`, falls back to `gemini-flash-latest`) or `ANTHROPIC_API_KEY` (Claude, paid; `ANTHROPIC_MODEL`
+  optional, default `claude-sonnet-5-5`). With both keys Claude is used unless `AI_PROVIDER=gemini`. Gemini's free
+  tier may use prompts to improve Google's products. Stored in `reminders.coach` (`0004_reminder_coach.sql`).

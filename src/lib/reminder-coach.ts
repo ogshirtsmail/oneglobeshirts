@@ -1,13 +1,35 @@
 import { type Coach, type CoachTone, type Reminder, COACH_TONES, typeInfo } from "./reminder-types";
 
 /**
- * AI talking ideas for a reminder, written by Claude (Anthropic API).
- * Needs ANTHROPIC_API_KEY in Vercel. ANTHROPIC_MODEL can override the model.
+ * AI talking ideas for a reminder.
+ *
+ *  Google Gemini (free tier): GEMINI_API_KEY — model GEMINI_MODEL, default gemini-3.8-flash.
+ *  Claude (Anthropic API, paid): ANTHROPIC_API_KEY — model ANTHROPIC_MODEL, default claude-sonnet-5-5.
+ *
+ * If both keys are set, Claude is used unless AI_PROVIDER=gemini.
  */
 
-const API = "https://api.anthropic.com/v1/messages";
-export const COACH_MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
-export const coachReady = () => Boolean(process.env.ANTHROPIC_API_KEY);
+const CLAUDE_API = "https://api.anthropic.com/v1/messages";
+const GEMINI_API = "https://generativelanguage.googleapis.com/v1beta/models";
+
+type Provider = "claude" | "gemini";
+function provider(): Provider | null {
+  const want = (process.env.AI_PROVIDER || "").toLowerCase();
+  const hasClaude = Boolean(process.env.ANTHROPIC_API_KEY),
+    hasGemini = Boolean(process.env.GEMINI_API_KEY);
+  if (want === "gemini" && hasGemini) return "gemini";
+  if (want === "claude" && hasClaude) return "claude";
+  return hasClaude ? "claude" : hasGemini ? "gemini" : null;
+}
+const claudeModel = () => process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
+const geminiModel = () => process.env.GEMINI_MODEL || "gemini-3.8-flash";
+
+export const coachReady = () => provider() !== null;
+/** Shown on the page, e.g. "Google Gemini (gemini-3.8-flash)". */
+export function coachModelLabel() {
+  const p = provider();
+  return p === "claude" ? `Claude (${claudeModel()})` : p === "gemini" ? `Google Gemini (${geminiModel()})` : "";
+}
 
 const ABOUT_BUSINESS = `OG Shirts (ogshirtsusa.com) is a small custom-apparel business based in Phoenix, Arizona, USA.
 It makes custom team and company wear: cricket jerseys, rugby, soccer and basketball shirts, school shirts and company polos,
@@ -108,17 +130,24 @@ function clean(c: Coach): Coach {
 }
 
 export async function generateCoach(r: Pick<Reminder, "type" | "title" | "notes" | "order_ref">, tone: CoachTone, timeoutMs = 45000): Promise<Coach> {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) throw new Error("AI ideas aren't switched on yet (ANTHROPIC_API_KEY missing in Vercel).");
-  const res = await fetch(API, {
+  const p = provider();
+  if (!p) throw new Error("Talking ideas aren't switched on yet — add GEMINI_API_KEY (free) or ANTHROPIC_API_KEY in Vercel.");
+  const c = clean(p === "gemini" ? await geminiGuide(prompt(r, tone), timeoutMs) : await claudeGuide(prompt(r, tone), timeoutMs));
+  if (!c.talking_points.length && !c.opening.length) throw new Error("The AI didn't return ideas — please try again.");
+  return c;
+}
+
+async function claudeGuide(text: string, timeoutMs: number): Promise<Coach> {
+  const key = process.env.ANTHROPIC_API_KEY!;
+  const res = await fetch(CLAUDE_API, {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
-      model: COACH_MODEL,
+      model: claudeModel(),
       max_tokens: 3000,
       tools: [TOOL],
       tool_choice: { type: "tool", name: TOOL.name },
-      messages: [{ role: "user", content: prompt(r, tone) }],
+      messages: [{ role: "user", content: text }],
     }),
     signal: AbortSignal.timeout(timeoutMs),
     cache: "no-store",
@@ -135,9 +164,77 @@ export async function generateCoach(r: Pick<Reminder, "type" | "title" | "notes"
   }
   const block = j.content?.find((b) => b.type === "tool_use" && b.name === TOOL.name);
   if (!block?.input) throw new Error("Claude didn't return ideas — please try again.");
-  const c = clean(block.input as Coach);
-  if (!c.talking_points.length && !c.opening.length) throw new Error("Claude didn't return ideas — please try again.");
-  return c;
+  return block.input as Coach;
+}
+
+// ---------------------------------------------------------------- Google Gemini
+type GeminiReply = {
+  candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
+  promptFeedback?: { blockReason?: string };
+  error?: { code?: number; message?: string; status?: string };
+};
+
+/** Gemini returns JSON as text; it may come wrapped in ``` fences. */
+function parseJsonText(t: string): Coach {
+  const s = t.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  try {
+    return JSON.parse(s) as Coach;
+  } catch {
+    const a = s.indexOf("{"),
+      b = s.lastIndexOf("}");
+    if (a >= 0 && b > a) return JSON.parse(s.slice(a, b + 1)) as Coach;
+    throw new Error("The AI's answer wasn't readable — please try again.");
+  }
+}
+
+async function geminiCall(model: string, body: object, timeoutMs: number) {
+  const res = await fetch(`${GEMINI_API}/${encodeURIComponent(model)}:generateContent`, {
+    method: "POST",
+    headers: { "x-goog-api-key": process.env.GEMINI_API_KEY!, "content-type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
+    cache: "no-store",
+  });
+  return { res, j: (await res.json().catch(() => ({}))) as GeminiReply };
+}
+
+async function geminiGuide(text: string, timeoutMs: number): Promise<Coach> {
+  const contents = [{ role: "user", parts: [{ text: `${text}\n\nReply with JSON only, matching the schema.` }] }];
+  const schema = TOOL.input_schema;
+  // Google has used two spellings for "answer in this JSON schema"; try the long-standing one first.
+  const bodies = [
+    { contents, generationConfig: { responseMimeType: "application/json", responseJsonSchema: schema, maxOutputTokens: 4096 } },
+    { contents, generationConfig: { responseFormat: { text: { mimeType: "APPLICATION_JSON", schema } }, maxOutputTokens: 4096 } },
+  ];
+  let model = geminiModel();
+  let last: { res: Response; j: GeminiReply } | null = null;
+  for (let i = 0; i < bodies.length; i++) {
+    last = await geminiCall(model, bodies[i], timeoutMs);
+    // Model name retired → use Google's "latest Flash" alias.
+    if (last.res.status === 404 && model !== "gemini-flash-latest") {
+      model = "gemini-flash-latest";
+      last = await geminiCall(model, bodies[i], timeoutMs);
+    }
+    const msg = last.j.error?.message || "";
+    if (last.res.status === 400 && /unknown name|invalid json payload|cannot find field/i.test(msg) && i < bodies.length - 1) continue;
+    break;
+  }
+  const { res, j } = last!;
+  if (!res.ok) {
+    const msg = j.error?.message || `HTTP ${res.status}`;
+    if (/api key not valid|api_key_invalid/i.test(msg) || res.status === 401 || res.status === 403)
+      throw new Error("The Gemini API key isn't valid (check GEMINI_API_KEY in Vercel).");
+    if (res.status === 429) throw new Error("Gemini's free limit is used up for now — try again later.");
+    if (res.status >= 500) throw new Error("Gemini is busy right now — try again in a minute.");
+    throw new Error(`Gemini: ${msg}`.slice(0, 300));
+  }
+  if (j.promptFeedback?.blockReason) throw new Error(`Gemini declined this request (${j.promptFeedback.blockReason}).`);
+  const out = (j.candidates?.[0]?.content?.parts || [])
+    .filter((p) => !p.thought && typeof p.text === "string")
+    .map((p) => p.text)
+    .join("");
+  if (!out.trim()) throw new Error("Gemini didn't return ideas — please try again.");
+  return parseJsonText(out);
 }
 
 /** Plain-text version for emails. */
