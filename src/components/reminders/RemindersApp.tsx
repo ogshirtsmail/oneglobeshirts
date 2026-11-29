@@ -3,11 +3,14 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   CHANNELS,
+  COACH_TONES,
   NAG_OPTIONS,
   REMINDER_TYPES,
   REPEATS,
   type ChannelKey,
   type ChannelStatus,
+  type Coach,
+  type CoachTone,
   type Reminder,
   type ReminderLog,
   type ReminderSettings,
@@ -23,7 +26,9 @@ import {
   zonedToUtc,
 } from "@/lib/reminder-types";
 
-type Data = { reminders: Reminder[]; log: ReminderLog[]; settings: ReminderSettings; channels: ChannelStatus };
+type Ai = { ready: boolean; model: string };
+type Data = { reminders: Reminder[]; log: ReminderLog[]; settings: ReminderSettings; channels: ChannelStatus; ai: Ai };
+type CoachProps = { ai: Ai; busy: boolean; onCoach: (r: Reminder, tone: CoachTone) => void; flash: (m: string) => void };
 type Occ = { r: Reminder; at: Date };
 type Draft = {
   id: string | null;
@@ -73,6 +78,7 @@ export default function RemindersApp() {
   const [month, setMonth] = useState<{ y: number; m: number } | null>(null);
   const [day, setDay] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
+  const [coachBusy, setCoachBusy] = useState<Record<string, boolean>>({});
 
   const tz = data?.settings.timezone || "America/Phoenix";
 
@@ -217,8 +223,11 @@ export default function RemindersApp() {
     setFormError(null);
     try {
       const payload = { ...draft, id: undefined };
-      if (draft.id) await api(`/api/admin/reminders/${draft.id}`, { method: "PATCH", body: JSON.stringify(payload) });
-      else await api("/api/admin/reminders", { method: "POST", body: JSON.stringify(payload) });
+      const res = draft.id
+        ? await api<{ reminder: Reminder }>(`/api/admin/reminders/${draft.id}`, { method: "PATCH", body: JSON.stringify(payload) })
+        : await api<{ reminder: Reminder }>("/api/admin/reminders", { method: "POST", body: JSON.stringify(payload) });
+      // New reminder, or what it's about changed: have Claude write talking ideas in the background.
+      if (data?.ai.ready && res.reminder && !res.reminder.coach) writeIdeas(res.reminder.id, undefined, true);
       flash(draft.id ? "Reminder updated." : "Reminder saved.");
       const [y, m] = draft.date.split("-").map(Number);
       setMonth({ y, m });
@@ -247,6 +256,22 @@ export default function RemindersApp() {
       flash(e instanceof Error ? e.message : "Couldn't update.");
     }
   };
+  // AI talking ideas (Claude)
+  const writeIdeas = async (id: string, tone?: CoachTone, quiet = false) => {
+    setCoachBusy((b) => ({ ...b, [id]: true }));
+    try {
+      const res = await api<{ reminder: Reminder }>(`/api/admin/reminders/${id}`, { method: "PATCH", body: JSON.stringify({ action: "coach", tone }) });
+      setData((d) => (d ? { ...d, reminders: d.reminders.map((x) => (x.id === id ? res.reminder : x)) } : d));
+      if (!quiet) flash("New talking ideas ready.");
+    } catch (e) {
+      flash(e instanceof Error ? e.message : "Couldn't get ideas.");
+    } finally {
+      setCoachBusy((b) => ({ ...b, [id]: false }));
+    }
+  };
+  const onCoach = (r: Reminder, tone: CoachTone) => writeIdeas(r.id, tone);
+  const coachProps = (r: Reminder): CoachProps => ({ ai: data?.ai || { ready: false, model: "" }, busy: !!coachBusy[r.id], onCoach, flash });
+
   const remove = async (r: Reminder) => {
     if (!confirm(`Delete the reminder “${r.title}”? This can't be undone.`)) return;
     try {
@@ -297,6 +322,12 @@ export default function RemindersApp() {
             </span>
           );
         })}
+        <span
+          title={data.ai.ready ? `Talking ideas by ${data.ai.model}` : "Add ANTHROPIC_API_KEY in Vercel to switch on talking ideas"}
+          className={`rounded-full px-3 py-1 font-semibold ${data.ai.ready ? "bg-violet-50 text-violet-800" : "bg-amber-50 text-amber-800"}`}
+        >
+          ✨ Talking ideas <span className="font-normal opacity-80">{data.ai.ready ? "ready" : "not set up"}</span>
+        </span>
         <span className={`rounded-full px-3 py-1 ${runStale ? "bg-red-50 font-semibold text-red-800" : "bg-mist text-slate"}`}>
           {runStale ? `⚠ Reminder checker hasn't run ${runAgo ? `since ${runAgo}` : "yet"}` : `Checked for due reminders ${runAgo}`}
         </span>
@@ -384,7 +415,7 @@ export default function RemindersApp() {
               {dayList.length ? (
                 <ul className="mt-3 divide-y divide-line">
                   {dayList.map((o, i) => (
-                    <ReminderItem key={o.r.id + i} r={o.r} at={o.at} tz={tz} onEdit={editDraft} onAct={act} onDelete={remove} />
+                    <ReminderItem key={o.r.id + i} r={o.r} at={o.at} tz={tz} onEdit={editDraft} onAct={act} onDelete={remove} coach={coachProps(o.r)} />
                   ))}
                 </ul>
               ) : (
@@ -516,6 +547,7 @@ export default function RemindersApp() {
                     onEdit={editDraft}
                     onAct={act}
                     onDelete={remove}
+                    coach={coachProps(r)}
                   />
                 ))}
               </ul>
@@ -527,7 +559,7 @@ export default function RemindersApp() {
             {lists.upcoming.length ? (
               <ul className="mt-2 divide-y divide-line">
                 {lists.upcoming.slice(0, 30).map((r) => (
-                  <ReminderItem key={r.id} r={r} at={new Date(r.remind_at)} tz={tz} showDate onEdit={editDraft} onAct={act} onDelete={remove} />
+                  <ReminderItem key={r.id} r={r} at={new Date(r.remind_at)} tz={tz} showDate onEdit={editDraft} onAct={act} onDelete={remove} coach={coachProps(r)} />
                 ))}
               </ul>
             ) : (
@@ -541,7 +573,7 @@ export default function RemindersApp() {
                 {showDone && (
                   <ul className="mt-2 divide-y divide-line">
                     {lists.done.slice(0, 50).map((r) => (
-                      <ReminderItem key={r.id} r={r} at={new Date(r.remind_at)} tz={tz} showDate onEdit={editDraft} onAct={act} onDelete={remove} />
+                      <ReminderItem key={r.id} r={r} at={new Date(r.remind_at)} tz={tz} showDate onEdit={editDraft} onAct={act} onDelete={remove} coach={coachProps(r)} />
                     ))}
                   </ul>
                 )}
@@ -601,6 +633,7 @@ function ReminderItem({
   onEdit,
   onAct,
   onDelete,
+  coach,
 }: {
   r: Reminder;
   at: Date;
@@ -609,8 +642,10 @@ function ReminderItem({
   onEdit: (r: Reminder) => void;
   onAct: (r: Reminder, action: string, extra?: Record<string, unknown>) => void;
   onDelete: (r: Reminder) => void;
+  coach: CoachProps;
 }) {
   const t = typeInfo(r.type);
+  const [showIdeas, setShowIdeas] = useState(false);
   const closed = r.status === "done" || r.status === "cancelled";
   const btn = "rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold text-navy hover:bg-mist";
   return (
@@ -636,6 +671,14 @@ function ReminderItem({
         </p>
         {r.notes && <p className="mt-1 whitespace-pre-line text-xs text-ink/80">{r.notes}</p>}
         <div className="mt-2 flex flex-wrap gap-1.5">
+          <button
+            className={`${btn} border-violet-300 text-violet-800 ${showIdeas ? "bg-violet-50" : ""}`}
+            onClick={() => setShowIdeas(!showIdeas)}
+            aria-expanded={showIdeas}
+          >
+            💬 {showIdeas ? "Hide ideas" : "Talking ideas"}
+            {coach.busy && " …"}
+          </button>
           {!closed && r.repeat !== "none" && r.nag_next_at && (
             <button className={`${btn} border-emerald-300 text-emerald-800`} onClick={() => onAct(r, "ack")}>✓ Done for this time</button>
           )}
@@ -668,8 +711,150 @@ function ReminderItem({
           <button className={btn} onClick={() => onAct(r, "send_now")} title="Send this reminder to you right now (doesn't change its schedule)">Send me now</button>
           <button className={`${btn} text-red-700`} onClick={() => onDelete(r)}>Delete</button>
         </div>
+        {showIdeas && <CoachPanel r={r} {...coach} />}
       </div>
     </li>
+  );
+}
+
+function CopyBtn({ text, flash, label = "Copy" }: { text: string; flash: (m: string) => void; label?: string }) {
+  return (
+    <button
+      type="button"
+      className="rounded-full border border-line bg-white px-2.5 py-0.5 text-xs font-semibold text-navy hover:bg-mist"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          flash("Copied.");
+        } catch {
+          flash("Couldn't copy — select the text and copy it.");
+        }
+      }}
+    >
+      {label}
+    </button>
+  );
+}
+
+function CoachPanel({ r, ai, busy, onCoach, flash }: { r: Reminder } & CoachProps) {
+  const [tone, setTone] = useState<CoachTone>(r.coach_tone || "friendly");
+  const c: Coach | null = r.coach;
+  const link = "rounded-full border border-line bg-white px-2.5 py-0.5 text-xs font-semibold text-navy hover:bg-mist";
+  const toneRow = (
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      <label className="flex items-center gap-1.5 font-semibold text-navy">
+        Tone
+        <select value={tone} onChange={(e) => setTone(e.target.value as CoachTone)} className="rounded-lg border border-line bg-white px-2 py-1 font-normal">
+          {COACH_TONES.map((t) => (
+            <option key={t.key} value={t.key}>{t.label}</option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        disabled={busy || !ai.ready}
+        onClick={() => onCoach(r, tone)}
+        className="rounded-full bg-violet-700 px-3 py-1 font-bold text-white hover:bg-violet-800 disabled:opacity-50"
+      >
+        {busy ? "Claude is writing…" : c ? "✨ Rewrite ideas" : "✨ Get talking ideas"}
+      </button>
+    </div>
+  );
+  const List = ({ title, items, copy }: { title: string; items: string[]; copy?: boolean }) =>
+    items.length ? (
+      <div>
+        <h4 className="text-xs font-bold uppercase tracking-wider text-violet-800">{title}</h4>
+        <ul className="mt-1 space-y-1">
+          {items.map((x, i) => (
+            <li key={i} className="flex items-start gap-2">
+              <span className="mt-0.5 text-violet-500">•</span>
+              <span className="flex-1">{x}</span>
+              {copy && <CopyBtn text={x} flash={flash} />}
+            </li>
+          ))}
+        </ul>
+      </div>
+    ) : null;
+
+  return (
+    <div className="mt-3 rounded-xl border border-violet-200 bg-violet-50/50 p-3 text-sm text-ink sm:p-4">
+      {!ai.ready && !c && (
+        <p className="text-xs text-amber-800">
+          Talking ideas need an Anthropic (Claude) API key. Add <code>ANTHROPIC_API_KEY</code> in Vercel → Project → Settings → Environment Variables and
+          redeploy — the setup steps are at the bottom of this page.
+        </p>
+      )}
+      {busy && !c && <p className="animate-pulse text-violet-800">Claude is writing talking ideas…</p>}
+      {c && (
+        <div className="space-y-4">
+          <p className="font-semibold text-navy">🎯 {c.goal}</p>
+          <List title="How to start" items={c.opening} copy />
+          <List title="What to say" items={c.talking_points} />
+          <List title="Questions to ask" items={c.questions} />
+          {c.if_they_say.length > 0 && (
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-violet-800">If they say…</h4>
+              <ul className="mt-1 space-y-2">
+                {c.if_they_say.map((x, i) => (
+                  <li key={i}>
+                    <span className="italic text-slate">“{x.they_say}”</span>
+                    <br />→ {x.you_say}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <List title="Close with" items={c.closing} />
+          {c.vocabulary.length > 0 && (
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-violet-800">Useful words &amp; phrases</h4>
+              <div className="mt-1 grid gap-2 sm:grid-cols-2">
+                {c.vocabulary.map((v, i) => (
+                  <div key={i} className="rounded-lg border border-violet-100 bg-white p-2">
+                    <p className="font-bold text-navy">{v.phrase}</p>
+                    <p className="text-xs text-slate">{v.meaning}</p>
+                    <p className="mt-1 text-xs italic">“{v.example}”</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {c.sms.length > 0 && (
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-violet-800">Text message (SMS)</h4>
+              <div className="mt-1 space-y-2">
+                {c.sms.map((m, i) => (
+                  <div key={i} className="rounded-lg border border-violet-100 bg-white p-2">
+                    <p className="whitespace-pre-line">{m}</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      <CopyBtn text={m} flash={flash} />
+                      <a className={link} href={`sms:?&body=${encodeURIComponent(m)}`}>Open in Messages</a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {c.whatsapp && (
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-violet-800">WhatsApp</h4>
+              <div className="mt-1 rounded-lg border border-violet-100 bg-white p-2">
+                <p className="whitespace-pre-line">{c.whatsapp}</p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  <CopyBtn text={c.whatsapp} flash={flash} />
+                  <a className={link} href={`https://wa.me/?text=${encodeURIComponent(c.whatsapp)}`} target="_blank" rel="noopener noreferrer">
+                    Open in WhatsApp
+                  </a>
+                </div>
+              </div>
+            </div>
+          )}
+          <List title="Tips" items={c.tips} />
+          <p className="text-[11px] text-slate">Written by Claude — check names, dates and prices before you send.</p>
+        </div>
+      )}
+      <div className={c ? "mt-4 border-t border-violet-200 pt-3" : "mt-2"}>{toneRow}</div>
+    </div>
   );
 }
 
@@ -808,6 +993,11 @@ function SettingsPanel({
           </p>
           <p>
             <strong>Email</strong> uses the Gmail account the site already sends from.
+          </p>
+          <p>
+            <strong>Talking ideas (Claude AI).</strong> Create an account at console.anthropic.com, add a little credit, create an API key, and add it
+            in Vercel as <code>ANTHROPIC_API_KEY</code>, then redeploy. Claude is pay-as-you-go: each set of ideas uses a small amount of your Anthropic credit. New reminders get ideas
+            automatically, the opening line is added to your SMS / WhatsApp reminder, and the full guide comes in the reminder email.
           </p>
         </div>
       </details>

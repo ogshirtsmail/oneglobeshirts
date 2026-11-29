@@ -21,6 +21,8 @@ import {
   zonedToUtc,
 } from "./reminder-types";
 import { channelStatus, sendAll, type SendTargets } from "./reminder-notify";
+import { COACH_MODEL, coachReady, coachText, generateCoach } from "./reminder-coach";
+import { COACH_TONES, type CoachTone } from "./reminder-types";
 
 /** Server-only logic for the admin Reminders page and the every-minute runner. */
 
@@ -48,7 +50,7 @@ type SettingsRow = {
 };
 
 const FIELDS =
-  "id,type,title,notes,order_ref,remind_at,repeat,channels,status,last_sent_at,nag_minutes,nag_next_at,nag_count,created_at,updated_at";
+  "id,type,title,notes,order_ref,remind_at,repeat,channels,status,last_sent_at,nag_minutes,nag_next_at,nag_count,coach,coach_tone,coach_at,created_at,updated_at";
 
 const SITE = (process.env.SITE_URL || "https://ogshirtsusa.com").replace(/\/$/, "");
 
@@ -81,7 +83,7 @@ export function publicSettings(s: SettingsRow): ReminderSettings {
 
 export async function settingsPayload() {
   const s = await getSettingsRow();
-  return { settings: publicSettings(s), channels: channelStatus(targetsOf(s)) };
+  return { settings: publicSettings(s), channels: channelStatus(targetsOf(s)), ai: { ready: coachReady(), model: COACH_MODEL } };
 }
 
 // ------------------------------------------------------------------ validation
@@ -224,6 +226,16 @@ export async function updateReminder(id: string, body: Record<string, unknown>) 
     const next = nextAfter(new Date(r.remind_at), r.repeat, s.timezone, new Date(Math.max(now.getTime(), new Date(r.remind_at).getTime())));
     if (!next) throw new ReminderError("This reminder doesn't repeat.");
     patch = { status: "scheduled", ...stopNag, remind_at: next.toISOString() };
+  } else if (action === "coach") {
+    // (Re)write the AI talking ideas, optionally in another tone.
+    const tone = (COACH_TONES.find((t) => t.key === body.tone)?.key || r.coach_tone || "friendly") as CoachTone;
+    let coach;
+    try {
+      coach = await generateCoach(r, tone);
+    } catch (e) {
+      throw new ReminderError(e instanceof Error ? e.message : "Couldn't get ideas.", 502);
+    }
+    patch = { coach, coach_tone: tone, coach_at: now.toISOString() };
   } else if (action === "send_now") {
     const results = await deliver(r, s, "Test: ");
     return { reminder: r, results };
@@ -231,6 +243,9 @@ export async function updateReminder(id: string, body: Record<string, unknown>) 
     throw new ReminderError("Unknown action.");
   } else {
     patch = reminderFields(body, s.timezone, true);
+    // What the reminder is about changed → the old talking ideas no longer fit (the page asks for new ones).
+    const about = (["type", "title", "notes", "order_ref"] as const).some((k) => k in patch && (patch[k] ?? null) !== (r[k] ?? null));
+    if (about) Object.assign(patch, { coach: null, coach_at: null });
     // Editing a reminder that already went off puts it back on the schedule.
     if (patch.remind_at && (r.status === "sent" || r.status === "done")) Object.assign(patch, { status: "scheduled", ...stopNag });
     // Changing "keep reminding me" while it's already nagging: switch off, or use the new interval.
@@ -268,12 +283,24 @@ export function doneToken(id: string, secret: string) {
 }
 export const doneLink = (id: string, secret: string) => `${SITE}/r/${id}?k=${doneToken(id, secret)}`;
 
-async function deliver(r: Reminder, s: SettingsRow, prefix = "", nagNo = 0, at?: string) {
+async function deliver(r: Reminder, s: SettingsRow, prefix = "", nagNo = 0, at?: string, mayWriteIdeas = true) {
   const channels = r.channels?.length ? r.channels : (["email"] as ChannelKey[]);
   const when = at || r.remind_at;
-  const text = reminderMessage(r, s.timezone, { nagNo, at: when, nagMinutes: r.nag_minutes, doneLink: doneLink(r.id, s.cron_secret) });
+  // Talking ideas: write them now if they're missing (first time it goes off, not for follow-ups).
+  let coach = r.coach;
+  if (!coach && !nagNo && mayWriteIdeas && coachReady()) {
+    try {
+      coach = await generateCoach(r, (r.coach_tone || "friendly") as CoachTone, 25000);
+      await dbUpdate("reminders", `id=${eq(r.id)}`, { coach, coach_tone: r.coach_tone || "friendly", coach_at: new Date().toISOString() });
+    } catch (e) {
+      console.error("coach generation failed", e);
+    }
+  }
+  const opener = coach?.opening?.[0];
+  const text = reminderMessage(r, s.timezone, { nagNo, at: when, nagMinutes: r.nag_minutes, doneLink: doneLink(r.id, s.cron_secret), opener });
+  const emailText = coach && !nagNo ? `${text}\n\n——— Talking ideas ———\n${coachText(coach)}` : text;
   const subject = `${prefix}${nagNo ? `🔁 Still not done: ` : "⏰ "}${r.title}${r.order_ref ? ` · ${r.order_ref}` : ""} — ${fmtTime(when, s.timezone)}`;
-  const results = await sendAll(channels, targetsOf(s), subject, text);
+  const results = await sendAll(channels, targetsOf(s), subject, text, emailText);
   const label = prefix + (nagNo ? `${r.title} (still not done #${nagNo + 1})` : r.title);
   await dbInsert(
     "reminder_log",
@@ -316,6 +343,8 @@ export async function runDue(given: string | null) {
     `select=${FIELDS}&status=eq.scheduled&remind_at=lte.${encodeURIComponent(now.toISOString())}&order=remind_at.asc&limit=40`,
   );
   let sent = 0;
+  // Writing missing talking ideas takes a few seconds; only do it while there's time left in this run.
+  const started = Date.now();
   for (const r of due) {
     // Claim it first (only if nobody else already moved it), so a reminder never goes out twice.
     const next = nextAfter(new Date(r.remind_at), r.repeat, s.timezone, now);
@@ -331,7 +360,7 @@ export async function runDue(given: string | null) {
         : { status: "sent", last_sent_at: now.toISOString(), updated_at: now.toISOString(), ...nag },
     );
     if (!claimed.length) continue;
-    await deliver(r, s);
+    await deliver(r, s, "", 0, undefined, Date.now() - started < 20000);
     sent++;
   }
 

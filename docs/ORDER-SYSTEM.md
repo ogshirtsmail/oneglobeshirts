@@ -49,3 +49,9 @@ A daily summary of the day's reminders can go out at a set hour.
 - SMS (and optionally WhatsApp, paid): Twilio — add in Vercel `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
   `TWILIO_SMS_FROM` (or `TWILIO_MESSAGING_SERVICE_SID`), and `TWILIO_WHATSAPP_FROM` for WhatsApp, then redeploy the latest
   deployment. US numbers may need Twilio's A2P 10DLC / toll-free verification before texts are delivered.
+- **Talking ideas (Claude AI)**: each reminder gets a guide written by Claude — goal, how to start, what to say,
+  questions, replies to likely objections, closing, useful vocabulary, and ready-to-send SMS / WhatsApp drafts
+  (tone: friendly / professional / polite but firm). Written automatically when a reminder is saved (or when it
+  goes off, if missing); "Rewrite ideas" on the page. The reminder SMS/WhatsApp includes the opening line; the
+  email includes the whole guide. Needs `ANTHROPIC_API_KEY` in Vercel (`ANTHROPIC_MODEL` optional, default
+  `claude-sonnet-5-5`). Stored in `reminders.coach` (`supabase/migrations/0004_reminder_coach.sql`).

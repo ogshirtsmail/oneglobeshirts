@@ -44,6 +44,28 @@ export const NAG_OPTIONS = [
 export const nagLabel = (m: number | null) =>
   !m ? "" : m < 60 ? `every ${m} min until done` : m === 60 ? "every hour until done" : `every ${m / 60} hours until done`;
 
+// ------------------------------------------------------------------ AI talking ideas
+export const COACH_TONES = [
+  { key: "friendly", label: "Friendly" },
+  { key: "professional", label: "Professional" },
+  { key: "firm", label: "Polite but firm" },
+] as const;
+export type CoachTone = (typeof COACH_TONES)[number]["key"];
+
+/** Talking ideas Claude writes for a reminder. */
+export type Coach = {
+  goal: string; // what this conversation should achieve, one sentence
+  opening: string[]; // ways to start
+  talking_points: string[]; // full sentences to say, in order
+  questions: string[]; // good questions to ask
+  if_they_say: { they_say: string; you_say: string }[]; // likely replies / objections
+  closing: string[]; // how to finish with a clear next step
+  vocabulary: { phrase: string; meaning: string; example: string }[];
+  sms: string[]; // ready-to-send texts (short)
+  whatsapp: string; // friendlier WhatsApp version
+  tips: string[]; // tone / delivery tips
+};
+
 export const CHANNELS = [
   { key: "email", label: "Email" },
   { key: "sms", label: "SMS" },
@@ -68,6 +90,9 @@ export type Reminder = {
   nag_minutes: number | null; // keep re-sending every N minutes until done (null = off)
   nag_next_at: string | null; // when the next "still not done" message goes out (null = nothing pending)
   nag_count: number; // how many "still not done" messages went out for the current occurrence
+  coach: Coach | null; // AI talking ideas (Claude)
+  coach_tone: CoachTone | null;
+  coach_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -220,7 +245,7 @@ export function fmtTime(iso: string | Date, tz: string) {
 export function reminderMessage(
   r: Pick<Reminder, "type" | "title" | "notes" | "order_ref" | "remind_at">,
   tz: string,
-  opts: { nagNo?: number; doneLink?: string; nagMinutes?: number | null; at?: Date | string } = {},
+  opts: { nagNo?: number; doneLink?: string; nagMinutes?: number | null; at?: Date | string; opener?: string } = {},
 ) {
   const t = typeInfo(r.type);
   const head = r.type === "custom" || r.title === t.label ? r.title : `${t.label}: ${r.title}`;
@@ -228,6 +253,7 @@ export function reminderMessage(
   if (r.order_ref) bits.push(`Order/customer: ${r.order_ref}`);
   if (r.notes) bits.push(r.notes);
   bits.push(fmtWhen(opts.at || r.remind_at, tz));
+  if (opts.opener) bits.push(`💬 Start with: “${opts.opener}”`);
   if (opts.nagMinutes) bits.push(`I'll remind you ${nagLabel(opts.nagMinutes)}.`);
   if (opts.doneLink) bits.push(`Mark done: ${opts.doneLink}`);
   return bits.join("\n");

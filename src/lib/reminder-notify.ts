@@ -124,13 +124,14 @@ export async function sendAll(
   targets: SendTargets,
   subject: string,
   text: string,
+  emailText?: string, // longer version for email (e.g. with the full talking guide)
 ): Promise<{ channel: ChannelKey; ok: boolean; error: string | null }[]> {
   const out: { channel: ChannelKey; ok: boolean; error: string | null }[] = [];
   for (const ch of channels) {
     try {
       if (ch === "email") {
         if (!targets.email_to) throw new Error("No email address saved.");
-        await sendEmail(targets.email_to, subject, text);
+        await sendEmail(targets.email_to, subject, emailText ?? text);
       } else if (ch === "sms") {
         if (!targets.sms_to) throw new Error("No SMS number saved.");
         await sendSms(targets.sms_to, text);
