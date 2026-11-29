@@ -1,7 +1,8 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { dbDelete, dbInsert, dbSelect, dbUpdate, eq } from "./supabase";
 import {
   CHANNELS,
+  NAG_OPTIONS,
   REMINDER_TYPES,
   REPEATS,
   type ChannelKey,
@@ -46,7 +47,10 @@ type SettingsRow = {
   cron_secret: string;
 };
 
-const FIELDS = "id,type,title,notes,order_ref,remind_at,repeat,channels,status,last_sent_at,created_at,updated_at";
+const FIELDS =
+  "id,type,title,notes,order_ref,remind_at,repeat,channels,status,last_sent_at,nag_minutes,nag_next_at,nag_count,created_at,updated_at";
+
+const SITE = (process.env.SITE_URL || "https://ogshirtsusa.com").replace(/\/$/, "");
 
 export async function getSettingsRow(): Promise<SettingsRow> {
   const rows = await dbSelect<SettingsRow>("reminder_settings", "select=*&id=eq.1");
@@ -152,6 +156,11 @@ function reminderFields(body: Record<string, unknown>, tz: string, partial: bool
     out.repeat = rep;
   }
   if (!partial || "channels" in body) out.channels = channelList(body.channels);
+  if (!partial || "nag_minutes" in body) {
+    const n = Number(body.nag_minutes || 0);
+    if (!NAG_OPTIONS.some((o) => o.minutes === n)) throw new ReminderError("Unknown “keep reminding me” option.");
+    out.nag_minutes = n || null;
+  }
   return out;
 }
 
@@ -198,21 +207,23 @@ export async function updateReminder(id: string, body: Record<string, unknown>) 
   const action = str(body.action, 20);
   let patch: Record<string, unknown> = {};
 
-  if (action === "done") patch = { status: "done" };
-  else if (action === "cancel") patch = { status: "cancelled" };
+  const stopNag = { nag_next_at: null, nag_count: 0 };
+  if (action === "done") patch = { status: "done", ...stopNag };
+  else if (action === "ack") patch = { ...stopNag, ...(r.repeat === "none" ? { status: "done" } : {}) }; // done for this time
+  else if (action === "cancel") patch = { status: "cancelled", ...stopNag };
   else if (action === "reopen") {
     const at = new Date(r.remind_at);
-    patch = { status: "scheduled", remind_at: (at > now ? at : nextAfter(at, r.repeat, s.timezone, now) || at).toISOString() };
+    patch = { status: "scheduled", ...stopNag, remind_at: (at > now ? at : nextAfter(at, r.repeat, s.timezone, now) || at).toISOString() };
   } else if (action === "snooze") {
     const mins = Number(body.minutes);
     if (![15, 60, 180, 1440].includes(mins)) throw new ReminderError("Unknown snooze time.");
     // For a repeating reminder this moves the whole series' time of day — the page only
     // offers snooze for one-off reminders and "Skip to next" for repeats.
-    patch = { status: "scheduled", remind_at: new Date(now.getTime() + mins * 60000).toISOString() };
+    patch = { status: "scheduled", ...stopNag, remind_at: new Date(now.getTime() + mins * 60000).toISOString() };
   } else if (action === "skip") {
     const next = nextAfter(new Date(r.remind_at), r.repeat, s.timezone, new Date(Math.max(now.getTime(), new Date(r.remind_at).getTime())));
     if (!next) throw new ReminderError("This reminder doesn't repeat.");
-    patch = { status: "scheduled", remind_at: next.toISOString() };
+    patch = { status: "scheduled", ...stopNag, remind_at: next.toISOString() };
   } else if (action === "send_now") {
     const results = await deliver(r, s, "Test: ");
     return { reminder: r, results };
@@ -221,10 +232,27 @@ export async function updateReminder(id: string, body: Record<string, unknown>) 
   } else {
     patch = reminderFields(body, s.timezone, true);
     // Editing a reminder that already went off puts it back on the schedule.
-    if (patch.remind_at && (r.status === "sent" || r.status === "done")) patch.status = "scheduled";
+    if (patch.remind_at && (r.status === "sent" || r.status === "done")) Object.assign(patch, { status: "scheduled", ...stopNag });
+    // Changing "keep reminding me" while it's already nagging: switch off, or use the new interval.
+    if ("nag_minutes" in patch && r.nag_next_at && !patch.status)
+      Object.assign(patch, patch.nag_minutes ? { nag_next_at: new Date(now.getTime() + Number(patch.nag_minutes) * 60000).toISOString() } : stopNag);
   }
   const rows = await dbUpdate<Reminder>("reminders", `id=${eq(id)}`, { ...patch, updated_at: now.toISOString() });
   return { reminder: rows[0] };
+}
+
+/** The "Mark done" link from an email / SMS / WhatsApp. */
+export async function reminderForLink(id: string, k: string | null) {
+  checkId(id);
+  const s = await getSettingsRow();
+  if (!secretMatches(k, doneToken(id, s.cron_secret))) throw new ReminderError("This link isn't valid any more.", 404);
+  return { r: await getReminder(id), tz: s.timezone };
+}
+export async function markDoneByLink(id: string, k: string | null) {
+  const { r } = await reminderForLink(id, k);
+  const patch = r.repeat === "none" ? { status: "done" } : {};
+  const rows = await dbUpdate<Reminder>("reminders", `id=${eq(id)}`, { ...patch, nag_next_at: null, nag_count: 0, updated_at: new Date().toISOString() });
+  return rows[0];
 }
 
 export async function deleteReminder(id: string) {
@@ -234,14 +262,22 @@ export async function deleteReminder(id: string) {
 
 // ------------------------------------------------------------------ sending
 
-async function deliver(r: Reminder, s: SettingsRow, prefix = "") {
+/** Token for the "Mark done" link in messages (so it works from a phone without the admin IP). */
+export function doneToken(id: string, secret: string) {
+  return createHmac("sha256", secret).update(`done:${id}`).digest("base64url").slice(0, 22);
+}
+export const doneLink = (id: string, secret: string) => `${SITE}/r/${id}?k=${doneToken(id, secret)}`;
+
+async function deliver(r: Reminder, s: SettingsRow, prefix = "", nagNo = 0, at?: string) {
   const channels = r.channels?.length ? r.channels : (["email"] as ChannelKey[]);
-  const text = reminderMessage(r, s.timezone);
-  const subject = `${prefix}⏰ ${r.title}${r.order_ref ? ` · ${r.order_ref}` : ""} — ${fmtTime(r.remind_at, s.timezone)}`;
+  const when = at || r.remind_at;
+  const text = reminderMessage(r, s.timezone, { nagNo, at: when, nagMinutes: r.nag_minutes, doneLink: doneLink(r.id, s.cron_secret) });
+  const subject = `${prefix}${nagNo ? `🔁 Still not done: ` : "⏰ "}${r.title}${r.order_ref ? ` · ${r.order_ref}` : ""} — ${fmtTime(when, s.timezone)}`;
   const results = await sendAll(channels, targetsOf(s), subject, text);
+  const label = prefix + (nagNo ? `${r.title} (still not done #${nagNo + 1})` : r.title);
   await dbInsert(
     "reminder_log",
-    results.map((x) => ({ reminder_id: r.id, title: prefix + r.title, channel: x.channel, ok: x.ok, error: x.error })),
+    results.map((x) => ({ reminder_id: r.id, title: label, channel: x.channel, ok: x.ok, error: x.error })),
   ).catch((e) => console.error("reminder_log insert failed", e));
   return results;
 }
@@ -283,20 +319,43 @@ export async function runDue(given: string | null) {
   for (const r of due) {
     // Claim it first (only if nobody else already moved it), so a reminder never goes out twice.
     const next = nextAfter(new Date(r.remind_at), r.repeat, s.timezone, now);
+    // "Keep reminding me until done": start (or restart, for a new occurrence) the follow-ups.
+    const nag = r.nag_minutes
+      ? { nag_next_at: new Date(now.getTime() + r.nag_minutes * 60000).toISOString(), nag_count: 0 }
+      : { nag_next_at: null, nag_count: 0 };
     const claimed = await dbUpdate<Reminder>(
       "reminders",
       `id=${eq(r.id)}&status=eq.scheduled&remind_at=eq.${encodeURIComponent(r.remind_at)}`,
       next
-        ? { remind_at: next.toISOString(), last_sent_at: now.toISOString(), updated_at: now.toISOString() }
-        : { status: "sent", last_sent_at: now.toISOString(), updated_at: now.toISOString() },
+        ? { remind_at: next.toISOString(), last_sent_at: now.toISOString(), updated_at: now.toISOString(), ...nag }
+        : { status: "sent", last_sent_at: now.toISOString(), updated_at: now.toISOString(), ...nag },
     );
     if (!claimed.length) continue;
     await deliver(r, s);
     sent++;
   }
+
+  // Follow-ups for reminders that went off but haven't been marked done yet.
+  const nagging = await dbSelect<Reminder>(
+    "reminders",
+    `select=${FIELDS}&status=in.(scheduled,sent)&nag_next_at=lte.${encodeURIComponent(now.toISOString())}&order=nag_next_at.asc&limit=40`,
+  );
+  let followUps = 0;
+  for (const r of nagging) {
+    if (!r.nag_minutes || !r.nag_next_at) continue;
+    const count = (r.nag_count || 0) + 1;
+    const claimed = await dbUpdate<Reminder>("reminders", `id=${eq(r.id)}&nag_next_at=eq.${encodeURIComponent(r.nag_next_at)}`, {
+      nag_next_at: new Date(now.getTime() + r.nag_minutes * 60000).toISOString(),
+      nag_count: count, // last_sent_at stays = when this occurrence went off
+    });
+    if (!claimed.length) continue;
+    // For repeats remind_at already points at the next occurrence, so show when it went off.
+    await deliver(r, s, "", count, r.repeat === "none" ? r.remind_at : r.last_sent_at || r.remind_at);
+    followUps++;
+  }
   const digest = await maybeDigest(s, now);
   await dbUpdate("reminder_settings", "id=eq.1", { last_run_at: now.toISOString() }).catch(() => {});
-  return { due: due.length, sent, digest };
+  return { due: due.length, sent, followUps, digest };
 }
 
 async function maybeDigest(s: SettingsRow, now: Date) {

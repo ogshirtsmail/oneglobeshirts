@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   CHANNELS,
+  NAG_OPTIONS,
   REMINDER_TYPES,
   REPEATS,
   type ChannelKey,
@@ -14,6 +15,7 @@ import {
   fmtTime,
   fmtWhen,
   localParts,
+  nagLabel,
   occurrencesBetween,
   pad2,
   typeInfo,
@@ -32,6 +34,7 @@ type Draft = {
   date: string;
   time: string;
   repeat: RepeatKey;
+  nag_minutes: number;
   channels: ChannelKey[];
 };
 
@@ -39,6 +42,7 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const ACTION_DONE: Record<string, string> = {
   done: "Marked done.",
+  ack: "Done for this time — no more follow-ups.",
   reopen: "Back on the schedule.",
   snooze: "Snoozed.",
   skip: "Skipped to the next time.",
@@ -143,7 +147,10 @@ export default function RemindersApp() {
   const lists = useMemo(() => {
     const rs = data?.reminders || [];
     return {
-      wentOff: rs.filter((r) => r.status === "sent").sort((a, b) => b.remind_at.localeCompare(a.remind_at)),
+      // went off and not ticked yet: one-offs, plus repeating ones still sending "still not done"
+      wentOff: rs
+        .filter((r) => r.status === "sent" || (r.status === "scheduled" && r.nag_next_at))
+        .sort((a, b) => (b.last_sent_at || b.remind_at).localeCompare(a.last_sent_at || a.remind_at)),
       upcoming: rs.filter((r) => r.status === "scheduled").sort((a, b) => a.remind_at.localeCompare(b.remind_at)),
       done: rs.filter((r) => r.status === "done" || r.status === "cancelled").sort((a, b) => b.remind_at.localeCompare(a.remind_at)),
     };
@@ -166,6 +173,7 @@ export default function RemindersApp() {
       date: date && date >= today ? date : ymd(p),
       time: date && date > today ? "09:00" : `${pad2(p.h)}:00`,
       repeat: "none",
+      nag_minutes: 0,
       channels: readyChannels(),
     });
     if (typeof window !== "undefined") document.getElementById("reminder-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -182,6 +190,7 @@ export default function RemindersApp() {
       date: ymd(p),
       time: `${pad2(p.h)}:${pad2(p.mi)}`,
       repeat: r.repeat,
+      nag_minutes: r.nag_minutes || 0,
       channels: r.channels,
     });
     document.getElementById("reminder-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -448,6 +457,19 @@ export default function RemindersApp() {
                     ))}
                   </select>
                 </label>
+                <label className="flex flex-col gap-1 font-semibold text-navy">
+                  Keep reminding me until I mark it done
+                  <select value={draft.nag_minutes} onChange={(e) => setDraft({ ...draft, nag_minutes: +e.target.value })} className="rounded-lg border border-line px-3 py-2 font-normal">
+                    {NAG_OPTIONS.map((o) => (
+                      <option key={o.minutes} value={o.minutes}>{o.label}</option>
+                    ))}
+                  </select>
+                  {draft.nag_minutes > 0 && (
+                    <span className="text-xs font-normal text-slate">
+                      After it goes off, you'll get it again {nagLabel(draft.nag_minutes)} — tap “Mark done” in the message or tick it here to stop.
+                    </span>
+                  )}
+                </label>
                 <fieldset className="flex flex-col gap-1">
                   <legend className="mb-1 font-semibold text-navy">Remind me by</legend>
                   <div className="flex flex-wrap gap-3">
@@ -484,7 +506,17 @@ export default function RemindersApp() {
               <h2 className="text-lg font-extrabold text-navy">Went off — tick when done ({lists.wentOff.length})</h2>
               <ul className="mt-2 divide-y divide-amber-200">
                 {lists.wentOff.map((r) => (
-                  <ReminderItem key={r.id} r={r} at={new Date(r.remind_at)} tz={tz} showDate onEdit={editDraft} onAct={act} onDelete={remove} />
+                  <ReminderItem
+                    key={r.id}
+                    r={r}
+                    // a repeating reminder has already moved on to its next time — show when this one went off
+                    at={new Date(r.repeat !== "none" && r.last_sent_at ? r.last_sent_at : r.remind_at)}
+                    tz={tz}
+                    showDate
+                    onEdit={editDraft}
+                    onAct={act}
+                    onDelete={remove}
+                  />
                 ))}
               </ul>
             </section>
@@ -592,12 +624,21 @@ function ReminderItem({
           {r.title !== t.label && <span>{t.label}</span>}
           {r.order_ref && <span className="font-semibold text-brand">{r.order_ref}</span>}
           {r.repeat !== "none" && <span>↻ {REPEATS.find((x) => x.key === r.repeat)?.label}</span>}
+          {r.nag_minutes ? <span>🔁 {nagLabel(r.nag_minutes)}</span> : null}
           <span>{r.channels.map((c) => CHANNELS.find((x) => x.key === c)?.label).join(" · ")}</span>
-          {r.status === "sent" && <span className="font-semibold text-amber-700">went off {r.last_sent_at ? fmtWhen(r.last_sent_at, tz) : ""}</span>}
+          {r.status === "sent" && !r.nag_next_at && <span className="font-semibold text-amber-700">went off {r.last_sent_at ? fmtWhen(r.last_sent_at, tz) : ""}</span>}
+          {r.nag_next_at && (
+            <span className="font-semibold text-red-700">
+              not done yet{r.nag_count ? ` · sent ${r.nag_count + 1} times` : ""} · next {fmtTime(r.nag_next_at, tz)}
+            </span>
+          )}
           {r.status === "cancelled" && <span>cancelled</span>}
         </p>
         {r.notes && <p className="mt-1 whitespace-pre-line text-xs text-ink/80">{r.notes}</p>}
         <div className="mt-2 flex flex-wrap gap-1.5">
+          {!closed && r.repeat !== "none" && r.nag_next_at && (
+            <button className={`${btn} border-emerald-300 text-emerald-800`} onClick={() => onAct(r, "ack")}>✓ Done for this time</button>
+          )}
           {!closed && (
             <button className={`${btn} border-emerald-300 text-emerald-800`} onClick={() => onAct(r, "done")}>
               ✓ {r.repeat === "none" ? "Done" : "Stop repeating"}

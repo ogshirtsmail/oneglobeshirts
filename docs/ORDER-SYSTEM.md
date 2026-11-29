@@ -36,7 +36,10 @@ Reminders for calls, designs, the India team, follow-ups etc. — type dropdown 
 repeat (daily / weekdays / weekly / monthly), month calendar, and alerts by **email, SMS and WhatsApp** to you.
 A daily summary of the day's reminders can go out at a set hour.
 
-- Tables: `reminders`, `reminder_log`, `reminder_settings` (`supabase/migrations/0002_reminders.sql`).
+- Tables: `reminders`, `reminder_log`, `reminder_settings` (`supabase/migrations/0002_reminders.sql`, `0003_reminder_nag.sql`).
+- **Keep reminding me until done** (15 / 30 / 60 / 120 min): after a reminder goes off it's sent again at that interval
+  until it's ticked done. Every message has a “Mark done” link (`/r/<id>?k=…`, signed with the reminder secret) that
+  works from a phone; opening the link only shows a button, so link previews can't tick it by accident.
 - Timing: the database's scheduler (pg_cron + pg_net) calls `POST /api/reminders/run` every minute with the
   secret in `reminder_settings.cron_secret`. Times are in `reminder_settings.timezone` (America/Phoenix).
   The page shows a warning if the checker hasn't run for a few minutes.

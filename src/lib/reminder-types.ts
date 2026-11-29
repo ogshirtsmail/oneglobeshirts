@@ -33,6 +33,17 @@ export const REPEATS = [
 ] as const;
 export type RepeatKey = (typeof REPEATS)[number]["key"];
 
+/** "Keep reminding me until I mark it done": re-send every N minutes after it goes off. */
+export const NAG_OPTIONS = [
+  { minutes: 0, label: "No — remind me once" },
+  { minutes: 15, label: "Every 15 minutes until done" },
+  { minutes: 30, label: "Every 30 minutes until done" },
+  { minutes: 60, label: "Every hour until done" },
+  { minutes: 120, label: "Every 2 hours until done" },
+] as const;
+export const nagLabel = (m: number | null) =>
+  !m ? "" : m < 60 ? `every ${m} min until done` : m === 60 ? "every hour until done" : `every ${m / 60} hours until done`;
+
 export const CHANNELS = [
   { key: "email", label: "Email" },
   { key: "sms", label: "SMS" },
@@ -54,6 +65,9 @@ export type Reminder = {
   channels: ChannelKey[];
   status: ReminderStatus;
   last_sent_at: string | null;
+  nag_minutes: number | null; // keep re-sending every N minutes until done (null = off)
+  nag_next_at: string | null; // when the next "still not done" message goes out (null = nothing pending)
+  nag_count: number; // how many "still not done" messages went out for the current occurrence
   created_at: string;
   updated_at: string;
 };
@@ -203,12 +217,18 @@ export function fmtTime(iso: string | Date, tz: string) {
 }
 
 /** Text used in SMS / WhatsApp and the email subject. */
-export function reminderMessage(r: Pick<Reminder, "type" | "title" | "notes" | "order_ref" | "remind_at">, tz: string) {
+export function reminderMessage(
+  r: Pick<Reminder, "type" | "title" | "notes" | "order_ref" | "remind_at">,
+  tz: string,
+  opts: { nagNo?: number; doneLink?: string; nagMinutes?: number | null; at?: Date | string } = {},
+) {
   const t = typeInfo(r.type);
   const head = r.type === "custom" || r.title === t.label ? r.title : `${t.label}: ${r.title}`;
-  const bits = [`⏰ OG reminder — ${head}`];
+  const bits = [opts.nagNo ? `🔁 Still not done (reminder ${opts.nagNo + 1}) — ${head}` : `⏰ OG reminder — ${head}`];
   if (r.order_ref) bits.push(`Order/customer: ${r.order_ref}`);
   if (r.notes) bits.push(r.notes);
-  bits.push(fmtWhen(r.remind_at, tz));
+  bits.push(fmtWhen(opts.at || r.remind_at, tz));
+  if (opts.nagMinutes) bits.push(`I'll remind you ${nagLabel(opts.nagMinutes)}.`);
+  if (opts.doneLink) bits.push(`Mark done: ${opts.doneLink}`);
   return bits.join("\n");
 }
