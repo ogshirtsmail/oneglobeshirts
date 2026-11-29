@@ -80,6 +80,16 @@ export async function dbUpdate<T>(table: string, filter: string, patch: object):
   return (await res.json()) as T[];
 }
 
+/** DELETE rows matching `filter` (PostgREST filter, e.g. "id=eq.123"). */
+export async function dbDelete(table: string, filter: string): Promise<void> {
+  const res = await fetch(`${base().url}/rest/v1/${table}?${filter}`, {
+    method: "DELETE",
+    headers: headers(),
+    cache: "no-store",
+  });
+  await check(res, `delete ${table}`);
+}
+
 // ---------------------------------------------------------------- storage (private bucket)
 
 export async function storageUpload(path: string, body: Blob | ArrayBuffer, contentType: string) {
