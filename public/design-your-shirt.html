@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Design your shirt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Bungee&family=Graduate&family=Oswald:wght@400;700&family=Pacifico&family=Permanent+Marker&family=Russo+One&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1f;--mute:#6b6b70;--line:#dcdad4;--accent:#1f4fd8;--accent-ink:#fff}
 @media (prefers-color-scheme:dark){:root{--bg:#17171a;--card:#202024;--ink:#f1f1f3;--mute:#a0a0a8;--line:#35353b;--accent:#6b8cff;--accent-ink:#0d0d12}}
@@ -57,6 +60,18 @@ input[type=number]{width:80px}
 .sizebar button:hover{background:var(--accent);color:var(--accent-ink)}
 .sizebar button:disabled{opacity:.4;cursor:not-allowed;background:var(--card);color:var(--accent)}
 .sizebar input[type=range]{width:130px}
+#tp{display:none;margin-bottom:6px}
+#tp textarea{font:inherit;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);resize:vertical;min-height:44px}
+#tp select{font:inherit;width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+#tp .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+#tp .two>label,#tp .two>div{font-size:.85rem;color:var(--mute);display:flex;flex-direction:column;gap:4px}
+#tp input[type=color]{width:100%;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:2px;cursor:pointer}
+.tbtn{min-width:40px;padding:6px 10px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;cursor:pointer;font:inherit}
+.tbtn[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.li .aa{width:34px;height:34px;display:flex;align-items:center;justify-content:center;border-radius:4px;background:var(--bg);font-weight:800;font-size:.95rem;flex:none}
+.addtext{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.addtext .dl{padding:8px 12px}
+.addtext .dl:first-child{border-color:var(--accent);color:var(--accent);font-weight:600}
 .sizebar .sb-pct{font-size:.9rem;min-width:3.2em;text-align:right;color:var(--mute)}
 .sb-hint{text-align:center;color:var(--mute);font-size:.85rem;min-height:44px;margin:0 0 10px;display:flex;align-items:center;justify-content:center}
 .sb-hint[hidden]{display:none}
@@ -127,7 +142,7 @@ input[type=number]{width:80px}
 <!-- OG site menu: end -->
 <main class="wrap">
   <h1>Design your shirt</h1>
-  <p class="sub">Add as many logos as you need on the front, back and both sides (sleeves), then check the finished design.</p>
+  <p class="sub">Add logos and your own text — team names, player names, numbers, slogans — on the front, back and both sides (sleeves). Move, resize, rotate, curve and colour everything the way you want, then check the finished design.</p>
 
   <div class="grid">
     <section class="panel" aria-label="Shirt editor">
@@ -144,9 +159,9 @@ input[type=number]{width:80px}
         <button type="button" id="sbPlus" title="Make the logo bigger" aria-label="Make the logo bigger">+</button>
         <span class="sb-pct" id="sbPct"></span>
       </div>
-      <p class="sb-hint" id="sbHint">Click a logo on the shirt to change its size.</p>
+      <p class="sb-hint" id="sbHint">Click a logo or text on the shirt to change its size.</p>
       <div class="edwrap"><canvas id="ed" aria-label="Shirt editor"></canvas></div>
-      <p class="hint">Click a logo to select it, drag to move it. You can also drop images onto the shirt.</p>
+      <p class="hint">Click a logo or text to select it and drag to move it. Arrow keys nudge it, Delete removes it. Double-click text to edit it. You can also drop images onto the shirt.</p>
     </section>
 
     <section class="panel" aria-label="Options">
@@ -194,19 +209,39 @@ input[type=number]{width:80px}
       </fieldset>
 
       <fieldset>
-        <legend>Logos on the <span class="sideName">front</span> <span class="cap" id="count" style="font-weight:400"></span></legend>
+        <legend>Logos &amp; text on the <span class="sideName">front</span> <span class="cap" id="count" style="font-weight:400"></span></legend>
+        <div class="addtext" role="group" aria-label="Add text">
+          <button type="button" class="dl" id="addText">+ Add text</button>
+          <button type="button" class="dl" id="addTeam">Team name (curved)</button>
+          <button type="button" class="dl" id="addPlayer">Player name</button>
+          <button type="button" class="dl" id="addNumber">Number</button>
+        </div>
         <div class="up"><input type="file" id="fLogos" accept="image/*,.svg" multiple aria-label="Add logos"></div>
         <div id="logoList"></div>
         <button type="button" class="link" id="sample">No files handy? Add sample logos</button>
         <p class="err" id="err" role="alert"></p>
 
-        <div id="lp" aria-label="Selected logo">
+        <div id="lp" aria-label="Selected logo or text">
+          <div id="tp">
+            <label class="t" for="tText" style="margin:0 0 6px">Your text</label>
+            <textarea id="tText" rows="2" maxlength="80" placeholder="Type your text (Enter for a new line)"></textarea>
+            <div class="two">
+              <label>Font<select id="tFont"></select></label>
+              <div>Style<span class="row"><button type="button" class="tbtn" id="tBold" aria-pressed="false" title="Bold"><b>B</b></button><button type="button" class="tbtn" id="tItalic" aria-pressed="false" title="Italic"><i>I</i></button><button type="button" class="tbtn" id="tUpper" aria-pressed="true" title="All capitals">AA</button></span></div>
+              <label>Text colour<input type="color" id="tColor" value="#1f2d4d"></label>
+              <label>Outline colour<input type="color" id="tStroke" value="#ffffff"></label>
+            </div>
+            <div class="rg"><label for="tStrokeW">Outline</label><input type="range" id="tStrokeW" min="0" max="12"></div>
+            <div class="rg"><label for="tCurve">Curve</label><input type="range" id="tCurve" min="-100" max="100" step="5"></div>
+            <div class="rg"><label for="tSpacing">Spacing</label><input type="range" id="tSpacing" min="-5" max="40"></div>
+            <label class="chk"><input type="checkbox" id="tShadow"> Drop shadow</label>
+          </div>
           <div class="row" id="presets"></div>
           <div class="rg"><label for="lSize">Size</label><input type="range" id="lSize" min="5" max="100"></div>
           <div class="rg"><label for="lRot">Rotate</label><input type="range" id="lRot" min="-180" max="180"></div>
-          <label class="chk"><input type="checkbox" id="lBg"> Remove background from this logo</label>
+          <label class="chk" id="bgRow"><input type="checkbox" id="lBg"> Remove background from this logo</label>
           <div class="rg" id="tolRow"><label for="lTol">Sensitivity</label><input type="range" id="lTol" min="10" max="150"></div>
-          <div class="row"><button type="button" class="dl" id="lDup">Duplicate</button><button type="button" class="dl" id="lDel">Delete</button></div>
+          <div class="row"><button type="button" class="dl" id="lDup">Duplicate</button><button type="button" class="dl" id="lFlip">Flip</button><button type="button" class="dl" id="lFront">Bring to front</button><button type="button" class="dl" id="lBack">Send to back</button><button type="button" class="dl" id="lDel">Delete</button></div>
         </div>
       </fieldset>
 
@@ -250,9 +285,12 @@ const WHITE=["White","#ffffff"];   // default shirt colour
 const COLORS=[WHITE,["Black","#1b1b1d"],["Charcoal","#3d3d42"],["Heather gray","#b8b8bc"],["Navy","#1f2d4d"],["Royal blue","#2450c8"],["Sky blue","#7fb8e6"],["Teal","#17897d"],["Forest","#2f5d44"],["Lime","#8cc63f"],["Yellow","#f4c20d"],["Orange","#ee7a1a"],["Red","#c0302b"],["Maroon","#6e1f2c"],["Pink","#ee86b0"],["Purple","#6b3fa0"],["Brown","#6b4a33"]];
 const SLEEVES=["Half sleeve","Full sleeve"];
 const FABRICS=[["Cotton","Soft and breathable, great for everyday wear."],["Polyester","Lightweight, quick-drying and holds color well."],["Sports jersey","Moisture-wicking mesh knit with a V-neck on the front, built for teams."]];
-const MAX_LOGOS=10;               // logos allowed per side
+const MAX_LOGOS=15;               // logos + texts allowed per side
 const MAX_MB=5;
 const ORDER_ENDPOINT="";          // your server URL that receives the order (form data)
+
+// Fonts for text: [font family, description]. Google fonts are loaded in <head>.
+const FONTS=[["Graduate","Varsity"],["Anton","Block"],["Oswald","Condensed"],["Bebas Neue","Tall block"],["Russo One","Sporty"],["Bungee","Chunky"],["Permanent Marker","Marker"],["Pacifico","Script"],["Arial","Classic"],["Georgia","Serif"],["Impact","Impact"]];
 
 const W=400,H=460,$=id=>document.getElementById(id);
 const COLLARS=["Without collar","With collar"];
@@ -499,12 +537,13 @@ function drawSleeveLogos(c,view){
     c.save();
     c.beginPath();c.moveTo(...sh);c.lineTo(...top);c.lineTo(...bot);c.lineTo(...pit);c.closePath();c.clip();
     logos.forEach(l=>{
+      if(!l.img)return;
       const t=(H*l.y/100-sTop)/sLen;if(t<-.15||t>1.1)return;    // only logos that are on the sleeve
       const tc=clamp(t,0,1),fw=fw0+(fw1-fw0)*tc,sw=sideW0+(sideW1-sideW0)*tc;
       const pos=lerp(a0,a1,t),u=(W*l.x/100-sg.cx)/(sw/2)*(fw/2)*.5;
       const px=pos[0]-Math.sin(ang)*u,py=pos[1]+Math.cos(ang)*u;
       const w=Math.min(W*l.w/100*fw/sw,fw*.85),h=w*l.img.naturalHeight/l.img.naturalWidth;
-      c.save();c.translate(px,py);c.rotate(ang-Math.PI/2+l.rot*Math.PI/180);c.drawImage(l.img,-w/2,-h/2,w,h);c.restore();
+      c.save();c.translate(px,py);c.rotate(ang-Math.PI/2+l.rot*Math.PI/180);if(l.flip)c.scale(-1,1);c.drawImage(l.img,-w/2,-h/2,w,h);c.restore();
     });
     c.restore();
   });
@@ -528,9 +567,10 @@ function drawSide(cv,side,scale,editor,withSleeves){
   }
   if(withSleeves&&!S.base)drawSleeveLogos(c,side);
   S.logos.forEach(l=>{
+    if(!l.img)return;
     const w=W*l.w/100,h=w*l.img.naturalHeight/l.img.naturalWidth;
     c.save();c.translate(W*l.x/100,H*l.y/100);c.rotate(l.rot*Math.PI/180);
-    c.drawImage(l.img,-w/2,-h/2,w,h);
+    if(l.flip){c.save();c.scale(-1,1);c.drawImage(l.img,-w/2,-h/2,w,h);c.restore();}else c.drawImage(l.img,-w/2,-h/2,w,h);
     if(editor&&l.id===state.sel){c.strokeStyle="#1f4fd8";c.lineWidth=2;c.setLineDash([6,4]);c.strokeRect(-w/2-3,-h/2-3,w+6,h+6);}
     c.restore();
   });
@@ -540,7 +580,8 @@ function renderAll(){
   VIEWS.forEach(([side,,id])=>drawSide($(id),side,1.5));
   drawCombo();
   const n=side=>state.sides[side].logos.length,f=n("front"),b=n("back"),lf=n("left"),rt=n("right");
-  $("cap").textContent=`${state.fit} · ${state.color[0]} ${state.fabric.toLowerCase()} ${state.sleeve.toLowerCase()}${state.collar==="With collar"?" · collar: "+(state.collarColor?state.collarColor[0]:"matches shirt")+" · "+state.buttons.toLowerCase():" · no collar"}${state.ribbon==="With ribbon"?" · "+state.ribbonColor[0].toLowerCase()+" sleeve ribbon":""} · Size ${state.size||"not chosen yet"} · Qty ${$("qty").value} · ${f} logo${f===1?"":"s"} on front, ${lf} on left side, ${rt} on right side, ${b} on back`;
+  const nt=side=>state.sides[side].logos.filter(l=>l.type==="text").length,tt=nt("front")+nt("back")+nt("left")+nt("right");
+  $("cap").textContent=`${state.fit} · ${state.color[0]} ${state.fabric.toLowerCase()} ${state.sleeve.toLowerCase()}${state.collar==="With collar"?" · collar: "+(state.collarColor?state.collarColor[0]:"matches shirt")+" · "+state.buttons.toLowerCase():" · no collar"}${state.ribbon==="With ribbon"?" · "+state.ribbonColor[0].toLowerCase()+" sleeve ribbon":""} · Size ${state.size||"not chosen yet"} · Qty ${$("qty").value} · ${f} item${f===1?"":"s"} on front, ${lf} on left side, ${rt} on right side, ${b} on back${tt?` (${tt} text)`:""}`;
   $("submit").disabled=!(state.size&&(f+b+lf+rt));
 }
 
@@ -575,7 +616,7 @@ async function addLogos(files){
   $("err").textContent="";
   for(const file of files){
     const S=cur();
-    if(S.logos.length>=MAX_LOGOS){$("err").textContent=`You can add up to ${MAX_LOGOS} logos per side.`;break;}
+    if(S.logos.length>=MAX_LOGOS){$("err").textContent=`You can add up to ${MAX_LOGOS} logos and texts per side.`;break;}
     if(file.size>MAX_MB*1024*1024){$("err").textContent=`"${file.name}" is too large. Maximum is ${MAX_MB} MB.`;continue;}
     let img;try{img=await toImage(file);}catch(e){fail(file);continue;}
     const side=isSideView(state.side),A=side?AUTO_SIDE:AUTO,[x,y]=A[S.logos.length%A.length];
@@ -588,13 +629,16 @@ function renderList(){
   const box=$("logoList");box.innerHTML="";
   cur().logos.forEach(l=>{
     const row=document.createElement("div");row.className="li"+(l.id===state.sel?" on":"");
-    const im=document.createElement("img");im.src=l.img.src;im.alt="";
-    const nm=document.createElement("span");nm.textContent=l.name;
+    let im;
+    if(l.type==="text"){im=document.createElement("span");im.className="aa";im.textContent="Aa";im.style.fontFamily=`"${l.t.font}",sans-serif`;im.style.color=l.t.color;}
+    else{im=document.createElement("img");im.src=l.img.src;im.alt="";}
+    const nm=document.createElement("span");nm.textContent=l.type==="text"?"Text: "+l.name:l.name;
     const del=document.createElement("button");del.type="button";del.className="link";del.textContent="Remove";
     del.onclick=e=>{e.stopPropagation();removeLogo(l.id);};
     row.append(im,nm,del);row.onclick=()=>select(l.id);box.appendChild(row);
   });
   $("count").textContent=`(${cur().logos.length} of ${MAX_LOGOS})`;
+  $("addText").disabled=$("addTeam").disabled=$("addPlayer").disabled=$("addNumber").disabled=cur().logos.length>=MAX_LOGOS;
 }
 function syncSizeBar(){
   const l=selLogo();
@@ -610,7 +654,13 @@ function setLogoSize(w){
 function syncPanel(){
   syncSizeBar();
   const l=selLogo();$("lp").style.display=l?"block":"none";if(!l)return;
-  $("lSize").value=l.w;$("lRot").value=l.rot;$("lBg").checked=l.bg;$("lTol").value=l.tol;$("tolRow").style.display=l.bg?"flex":"none";
+  const isText=l.type==="text";
+  $("tp").style.display=isText?"block":"none";$("bgRow").style.display=isText?"none":"flex";
+  $("lSize").value=l.w;$("lRot").value=l.rot;$("lBg").checked=l.bg;$("lTol").value=l.tol;$("tolRow").style.display=!isText&&l.bg?"flex":"none";
+  if(isText){const t=l.t;
+    if(document.activeElement!==$("tText"))$("tText").value=t.text;
+    $("tFont").value=t.font;$("tColor").value=t.color;$("tStroke").value=t.stroke;$("tStrokeW").value=t.strokeW;$("tCurve").value=t.curve;$("tSpacing").value=t.spacing;$("tShadow").checked=t.shadow;
+    $("tBold").setAttribute("aria-pressed",t.bold);$("tItalic").setAttribute("aria-pressed",t.italic);$("tUpper").setAttribute("aria-pressed",t.upper);}
 }
 function refresh(){renderList();syncPanel();renderAll();}
 function select(id){state.sel=id;refresh();}
@@ -642,7 +692,10 @@ $("lBg").onchange=e=>{const l=selLogo();if(l){l.bg=e.target.checked;reprocess(l)
 $("lTol").oninput=e=>{const l=selLogo();if(l){l.tol=+e.target.value;clearTimeout(tolTimer);tolTimer=setTimeout(()=>reprocess(l),120);}};
 $("lDel").onclick=()=>{if(state.sel)removeLogo(state.sel);};
 $("lDup").onclick=()=>{const l=selLogo();if(!l||cur().logos.length>=MAX_LOGOS)return;
-  const n={...l,id:++uid,x:clamp(l.x+6,0,100),y:clamp(l.y+6,0,100)};cur().logos.push(n);state.sel=n.id;refresh();};
+  const n={...l,id:++uid,x:clamp(l.x+6,0,100),y:clamp(l.y+6,0,100)};if(l.t)n.t={...l.t};cur().logos.push(n);state.sel=n.id;refresh();};
+$("lFlip").onclick=()=>{const l=selLogo();if(l){l.flip=!l.flip;renderAll();}};
+$("lFront").onclick=()=>{const S=cur(),l=selLogo();if(!l)return;S.logos=S.logos.filter(x=>x!==l).concat(l);refresh();};
+$("lBack").onclick=()=>{const S=cur(),l=selLogo();if(!l)return;S.logos=[l].concat(S.logos.filter(x=>x!==l));refresh();};
 $("fLogos").onchange=e=>addLogos([...e.target.files]);
 
 // ---- Editor: select and drag logos on the canvas ----
@@ -650,7 +703,8 @@ $("ed").addEventListener("pointerdown",e=>{
   const ed=$("ed"),r=ed.getBoundingClientRect(),k=W/r.width,px=(e.clientX-r.left)*k,py=(e.clientY-r.top)*k;
   let hit=null;const L=cur().logos;
   for(let i=L.length-1;i>=0&&!hit;i--){
-    const l=L[i],a=-l.rot*Math.PI/180,dx=px-W*l.x/100,dy=py-H*l.y/100;
+    const l=L[i];if(!l.img)continue;
+    const a=-l.rot*Math.PI/180,dx=px-W*l.x/100,dy=py-H*l.y/100;
     const lx=dx*Math.cos(a)-dy*Math.sin(a),ly=dx*Math.sin(a)+dy*Math.cos(a);
     const w=W*l.w/100,h=w*l.img.naturalHeight/l.img.naturalWidth;
     if(Math.abs(lx)<=w/2&&Math.abs(ly)<=h/2)hit=l;
@@ -666,6 +720,103 @@ $("ed").addEventListener("pointerdown",e=>{
 const ed=$("ed");
 ed.addEventListener("dragover",e=>e.preventDefault());
 ed.addEventListener("drop",e=>{e.preventDefault();addLogos([...e.dataTransfer.files]);});
+
+// ---- Text: rendered to a transparent image so it works exactly like a logo ----
+const TXT_PX=140;
+const FONT_OPTS=FONTS.map(([f,d])=>{const o=document.createElement("option");o.value=f;o.textContent=`${f} — ${d}`;o.style.fontFamily=`"${f}",sans-serif`;return o;});
+FONT_OPTS.forEach(o=>$("tFont").appendChild(o));
+const lightShirt=()=>{const n=parseInt(state.color[1].slice(1),16);return((n>>16&255)*.299+(n>>8&255)*.587+(n&255)*.114)>150;};
+function cropAlpha(cv){
+  const x=cv.getContext("2d",{willReadFrequently:true}),d=x.getImageData(0,0,cv.width,cv.height).data;
+  let x0=cv.width,y0=cv.height,x1=-1,y1=-1;
+  for(let y=0;y<cv.height;y++)for(let i=0;i<cv.width;i++){if(d[(y*cv.width+i)*4+3]>6){if(i<x0)x0=i;if(i>x1)x1=i;if(y<y0)y0=y;if(y>y1)y1=y;}}
+  if(x1<0){const e=document.createElement("canvas");e.width=e.height=2;return e;}
+  x0=Math.max(0,x0-4);y0=Math.max(0,y0-4);x1=Math.min(cv.width-1,x1+4);y1=Math.min(cv.height-1,y1+4);
+  const o=document.createElement("canvas");o.width=x1-x0+1;o.height=y1-y0+1;o.getContext("2d").drawImage(cv,x0,y0,o.width,o.height,0,0,o.width,o.height);return o;
+}
+async function renderText(l,keepGlyphSize=true){
+  const t=l.t,tok=l.ttok=(l.ttok||0)+1;
+  const weight=t.bold?"700":"400",style=t.italic?"italic":"normal",fam=`"${t.font}"`;
+  const font=`${style} ${weight} ${TXT_PX}px ${fam}, Arial, sans-serif`;
+  let txt=(t.upper?t.text.toUpperCase():t.text).replace(/\r/g,"");
+  if(!txt.trim())txt=" ";
+  try{await document.fonts.load(`${style} ${weight} ${TXT_PX}px ${fam}`,txt);}catch(e){}
+  if(tok!==l.ttok)return;
+  const sw=t.strokeW*TXT_PX/40,sp=t.spacing*TXT_PX/100,pad=Math.ceil(sw+TXT_PX*.6);
+  const m=document.createElement("canvas").getContext("2d");m.font=font;
+  const cw=ch=>m.measureText(ch).width;
+  const lineW=s=>{const a=[...s];return a.reduce((w,ch)=>w+cw(ch),0)+sp*Math.max(0,a.length-1);};
+  const curved=Math.abs(t.curve)>=5;
+  const cv=document.createElement("canvas"),c=cv.getContext("2d");
+  // glyphs: list of [char, x, y, angle] drawn in two passes (outline, then fill)
+  const glyphs=[];
+  if(curved){
+    const line=txt.replace(/\n+/g," "),tw=Math.max(1,lineW(line)),theta=Math.abs(t.curve)/100*Math.PI,R=tw/theta,sag=R*(1-Math.cos(Math.min(theta,Math.PI*1.999)/2));
+    const up=t.curve>0;
+    cv.width=Math.ceil(tw+pad*2+TXT_PX*2);cv.height=Math.ceil(sag+TXT_PX*2.6+pad*2);
+    const cx=cv.width/2,base=up?pad+TXT_PX*1.2:pad+TXT_PX*1.2+sag;
+    let s0=-tw/2;
+    for(const ch of line){const w=cw(ch),a=(s0+w/2)/R;
+      glyphs.push(up?[ch,cx+R*Math.sin(a),base+R-R*Math.cos(a),a,w]:[ch,cx+R*Math.sin(a),base-R+R*Math.cos(a),-a,w]);s0+=w+sp;}
+  }else{
+    const lines=txt.split("\n"),lh=TXT_PX*1.15,wmax=Math.max(1,...lines.map(lineW));
+    cv.width=Math.ceil(wmax+pad*2);cv.height=Math.ceil(lines.length*lh+pad*2);
+    lines.forEach((ln,i)=>{let x=(cv.width-lineW(ln))/2;const y=pad+TXT_PX*.95+i*lh;for(const ch of ln){const w=cw(ch);glyphs.push([ch,x+w/2,y,0,w]);x+=w+sp;}});
+  }
+  c.font=font;c.textAlign="center";c.textBaseline="alphabetic";c.lineJoin="round";c.miterLimit=2;
+  const pass=(fn)=>glyphs.forEach(([ch,x,y,a])=>{c.save();c.translate(x,y);if(a)c.rotate(a);fn(ch);c.restore();});
+  if(t.shadow){c.shadowColor="rgba(0,0,0,.45)";c.shadowBlur=TXT_PX*.08;c.shadowOffsetX=TXT_PX*.04;c.shadowOffsetY=TXT_PX*.05;}
+  if(sw>0){c.strokeStyle=t.stroke;c.lineWidth=sw*2;pass(ch=>c.strokeText(ch,0,0));c.shadowColor="transparent";}
+  c.fillStyle=t.color;pass(ch=>c.fillText(ch,0,0));
+  const out=cropAlpha(cv);out.naturalWidth=out.width;out.naturalHeight=out.height;
+  const prevW=l.img&&l.img.naturalWidth;
+  // keep the letters the same size when the text gets longer or shorter
+  if(keepGlyphSize&&prevW&&l.textLen!=null)l.w=clamp(l.w*out.width/prevW,5,100);
+  l.textLen=txt.length;l.img=l.orig=out;l.name=t.text.replace(/\s+/g," ").trim()||"Text";
+  refresh();
+}
+function addText(preset){
+  const S=cur();$("err").textContent="";
+  if(S.logos.length>=MAX_LOGOS){$("err").textContent=`You can add up to ${MAX_LOGOS} logos and texts per side.`;return;}
+  const side=isSideView(state.side),light=lightShirt();
+  const base={text:"YOUR TEXT",font:"Graduate",bold:false,italic:false,upper:true,color:light?"#1f2d4d":"#ffffff",stroke:light?"#ffffff":"#1b1b1d",strokeW:3,curve:0,spacing:4,shadow:false};
+  const P={
+    text:{t:{},x:50,y:side?30:40,w:side?30:46},
+    team:{t:{text:"TEAM NAME",curve:30,strokeW:4,spacing:6},x:50,y:side?26:31,w:side?30:62},
+    player:{t:{text:"NAME",font:"Graduate",spacing:8},x:50,y:side?24:22,w:side?22:42},
+    number:{t:{text:"10",font:"Anton",strokeW:5,spacing:2},x:50,y:side?40:47,w:side?16:30}
+  }[preset||"text"];
+  const l={id:++uid,type:"text",name:"Text",t:{...base,...P.t},x:P.x,y:P.y,w:P.w,rot:0,bg:false,tol:45,flip:false,img:null,orig:null,out:null};
+  S.logos.push(l);state.sel=l.id;
+  renderText(l,false).then(()=>{const ta=$("tText");ta.value=l.t.text;ta.focus();ta.select();});
+}
+$("addText").onclick=()=>addText("text");
+$("addTeam").onclick=()=>addText("team");
+$("addPlayer").onclick=()=>addText("player");
+$("addNumber").onclick=()=>addText("number");
+let txtTimer;
+const editText=(fn,now)=>{const l=selLogo();if(!l||l.type!=="text")return;fn(l.t);clearTimeout(txtTimer);if(now)renderText(l);else txtTimer=setTimeout(()=>renderText(l),60);};
+$("tText").oninput=e=>editText(t=>t.text=e.target.value);
+$("tFont").onchange=e=>editText(t=>t.font=e.target.value,true);
+$("tColor").oninput=e=>editText(t=>t.color=e.target.value);
+$("tStroke").oninput=e=>editText(t=>t.stroke=e.target.value);
+$("tStrokeW").oninput=e=>editText(t=>t.strokeW=+e.target.value);
+$("tCurve").oninput=e=>editText(t=>t.curve=+e.target.value);
+$("tSpacing").oninput=e=>editText(t=>t.spacing=+e.target.value);
+$("tShadow").onchange=e=>editText(t=>t.shadow=e.target.checked,true);
+[["tBold","bold"],["tItalic","italic"],["tUpper","upper"]].forEach(([id,k])=>$(id).onclick=()=>editText(t=>t[k]=!t[k],true));
+// double-click text on the shirt to edit it
+ed.addEventListener("dblclick",()=>{const l=selLogo();if(l&&l.type==="text"){$("tText").focus();$("tText").select();}});
+// keyboard: arrows nudge, Delete removes (not while typing in a field)
+document.addEventListener("keydown",e=>{
+  const tag=(e.target.tagName||"").toLowerCase();if(tag==="input"||tag==="textarea"||tag==="select"||e.target.isContentEditable)return;
+  const l=selLogo();if(!l)return;const st=e.shiftKey?2:.5;
+  const mv={ArrowLeft:[-st,0],ArrowRight:[st,0],ArrowUp:[0,-st],ArrowDown:[0,st]}[e.key];
+  if(mv){e.preventDefault();l.x=clamp(l.x+mv[0],0,100);l.y=clamp(l.y+mv[1],0,100);renderAll();}
+  else if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();removeLogo(l.id);}
+});
+// re-render all text once the web fonts have arrived (first visit)
+document.fonts&&document.fonts.ready.then(()=>Object.values(state.sides).forEach(S=>S.logos.forEach(l=>{if(l.type==="text")renderText(l,false);})));
 
 // ---- Own shirt image ----
 $("fBase").onchange=async e=>{
@@ -784,11 +935,20 @@ $("submit").onclick=async()=>{
   for(const [side] of VIEWS){
     const S=state.sides[side];
     if(S.baseFile)data.append(side+"_shirt_image",S.baseFile);
-    S.logos.forEach((l,i)=>{
-      data.append(`${side}_logo_${i+1}`,l.file);
-      data.append(`${side}_logo_${i+1}_placement`,JSON.stringify({x:l.x,y:l.y,width:l.w,rotation:l.rot,background_removed:l.bg}));
-    });
-    lines.push(`${VIEW_NAME[side]}: ${S.logos.length} logo${S.logos.length===1?"":"s"}${S.baseFile?" on your shirt image":""}`);
+    let li=0,ti=0;
+    for(const l of S.logos){
+      const place={x:l.x,y:l.y,width:l.w,rotation:l.rot,flipped:!!l.flip};
+      if(l.type==="text"){
+        ti++;
+        data.append(`${side}_text_${ti}`,JSON.stringify({...l.t,placement:place}));
+        const b=l.img&&await new Promise(r=>l.img.toBlob(r));if(b)data.append(`${side}_text_${ti}_image`,b,`${side}-text-${ti}.png`);
+      }else{
+        li++;
+        data.append(`${side}_logo_${li}`,l.file);
+        data.append(`${side}_logo_${li}_placement`,JSON.stringify({...place,background_removed:l.bg}));
+      }
+    }
+    lines.push(`${VIEW_NAME[side]}: ${li} logo${li===1?"":"s"}, ${ti} text${ti===1?"":"s"}${S.baseFile?" on your shirt image":""}${ti?" ("+S.logos.filter(l=>l.type==="text").map(l=>'"'+l.name+'"').join(", ")+")":""}`);
   }
   for(const [k,,id] of VIEWS){
     const b=await new Promise(r=>$(id).toBlob(r));if(b)data.append(k+"_preview",b,k+"-preview.png");
