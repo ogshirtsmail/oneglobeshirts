@@ -61,6 +61,25 @@ input[type=number]{width:80px}
 .sizebar button:disabled{opacity:.4;cursor:not-allowed;background:var(--card);color:var(--accent)}
 .sizebar input[type=range]{width:130px}
 #tp{display:none;margin-bottom:6px}
+.edtools{margin-top:12px}
+.edtools .addtext{justify-content:center}
+#lp{margin-top:0}
+@media(min-width:761px){
+  .grid{align-items:start}
+  .edpanel{position:sticky;top:calc(var(--navh,72px) + 12px);max-height:calc(100vh - var(--navh,72px) - 24px);overflow:auto;overscroll-behavior:contain}
+  .edwrap{max-width:min(420px,calc((100vh - var(--navh,72px) - 250px) * .87));min-width:220px}
+  .edpanel.editing .edwrap{max-width:none;margin:0 -20px;padding:6px 20px}
+  .edpanel.editing .edwrap canvas{width:auto;max-width:100%;height:max(260px,calc(100vh - var(--navh,72px) - 420px));max-height:440px;margin:0 auto}
+  .edpanel.editing{padding-top:0}
+  .edpanel.editing .tabs{padding-top:16px}
+}
+/* while editing, the shirt stays pinned so every change is visible as it happens */
+.edpanel.editing .edwrap{position:sticky;top:0;z-index:5;background:var(--card);padding:6px 0;box-shadow:0 8px 10px -8px rgba(0,0,0,.18)}
+@media(max-width:760px){
+  .edpanel.editing .edwrap{top:var(--navh,60px);max-width:none}
+  .edpanel.editing .edwrap canvas{width:auto;max-width:100%;max-height:40vh;margin:0 auto}
+}
+#lp .dl{padding:8px 12px}
 #tp textarea{font:inherit;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);resize:vertical;min-height:44px}
 #tp select{font:inherit;width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
 #tp .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
@@ -145,7 +164,7 @@ input[type=number]{width:80px}
   <p class="sub">Add logos and your own text — team names, player names, numbers, slogans — on the front, back and both sides (sleeves). Move, resize, rotate, curve and colour everything the way you want, then check the finished design.</p>
 
   <div class="grid">
-    <section class="panel" aria-label="Shirt editor">
+    <section class="panel edpanel" id="edPanel" aria-label="Shirt editor">
       <div class="tabs">
         <button type="button" class="size" id="tabFront" aria-pressed="true">Front</button>
         <button type="button" class="size" id="tabLeft" aria-pressed="false">Left side</button>
@@ -161,6 +180,37 @@ input[type=number]{width:80px}
       </div>
       <p class="sb-hint" id="sbHint">Click a logo or text on the shirt to change its size.</p>
       <div class="edwrap"><canvas id="ed" aria-label="Shirt editor"></canvas></div>
+<div class="edtools">
+        <div class="addtext" role="group" aria-label="Add text">
+          <button type="button" class="dl" id="addText">+ Add text</button>
+          <button type="button" class="dl" id="addTeam">Team name (curved)</button>
+          <button type="button" class="dl" id="addPlayer">Player name</button>
+          <button type="button" class="dl" id="addNumber">Number</button>
+        </div>
+
+        <div id="lp" aria-label="Selected logo or text">
+          <div id="tp">
+            <label class="t" for="tText" style="margin:0 0 6px">Edit text <span class="cap" style="font-weight:400">— changes show on the shirt as you type</span></label>
+            <textarea id="tText" rows="2" maxlength="80" placeholder="Type your text (Enter for a new line)"></textarea>
+            <div class="two">
+              <label>Font<select id="tFont"></select></label>
+              <div>Style<span class="row"><button type="button" class="tbtn" id="tBold" aria-pressed="false" title="Bold"><b>B</b></button><button type="button" class="tbtn" id="tItalic" aria-pressed="false" title="Italic"><i>I</i></button><button type="button" class="tbtn" id="tUpper" aria-pressed="true" title="All capitals">AA</button></span></div>
+              <label>Text colour<input type="color" id="tColor" value="#1f2d4d"></label>
+              <label>Outline colour<input type="color" id="tStroke" value="#ffffff"></label>
+            </div>
+            <div class="rg"><label for="tStrokeW">Outline</label><input type="range" id="tStrokeW" min="0" max="12"></div>
+            <div class="rg"><label for="tCurve">Curve</label><input type="range" id="tCurve" min="-100" max="100" step="5"></div>
+            <div class="rg"><label for="tSpacing">Spacing</label><input type="range" id="tSpacing" min="-5" max="40"></div>
+            <label class="chk"><input type="checkbox" id="tShadow"> Drop shadow</label>
+          </div>
+          <div class="row" id="presets"></div>
+          <div class="rg"><label for="lSize">Size</label><input type="range" id="lSize" min="5" max="100"></div>
+          <div class="rg"><label for="lRot">Rotate</label><input type="range" id="lRot" min="-180" max="180"></div>
+          <label class="chk" id="bgRow"><input type="checkbox" id="lBg"> Remove background from this logo</label>
+          <div class="rg" id="tolRow"><label for="lTol">Sensitivity</label><input type="range" id="lTol" min="10" max="150"></div>
+          <div class="row"><button type="button" class="dl" id="lDup">Duplicate</button><button type="button" class="dl" id="lFlip">Flip</button><button type="button" class="dl" id="lFront">Bring to front</button><button type="button" class="dl" id="lBack">Send to back</button><button type="button" class="dl" id="lDel">Delete</button><button type="button" class="dl" id="lDone" style="margin-left:auto;border-color:var(--accent);color:var(--accent);font-weight:600">Done</button></div>
+        </div>
+</div>
       <p class="hint">Click a logo or text to select it and drag to move it. Arrow keys nudge it, Delete removes it. Double-click text to edit it. You can also drop images onto the shirt.</p>
     </section>
 
@@ -210,39 +260,11 @@ input[type=number]{width:80px}
 
       <fieldset>
         <legend>Logos &amp; text on the <span class="sideName">front</span> <span class="cap" id="count" style="font-weight:400"></span></legend>
-        <div class="addtext" role="group" aria-label="Add text">
-          <button type="button" class="dl" id="addText">+ Add text</button>
-          <button type="button" class="dl" id="addTeam">Team name (curved)</button>
-          <button type="button" class="dl" id="addPlayer">Player name</button>
-          <button type="button" class="dl" id="addNumber">Number</button>
-        </div>
         <div class="up"><input type="file" id="fLogos" accept="image/*,.svg" multiple aria-label="Add logos"></div>
         <div id="logoList"></div>
         <button type="button" class="link" id="sample">No files handy? Add sample logos</button>
         <p class="err" id="err" role="alert"></p>
 
-        <div id="lp" aria-label="Selected logo or text">
-          <div id="tp">
-            <label class="t" for="tText" style="margin:0 0 6px">Your text</label>
-            <textarea id="tText" rows="2" maxlength="80" placeholder="Type your text (Enter for a new line)"></textarea>
-            <div class="two">
-              <label>Font<select id="tFont"></select></label>
-              <div>Style<span class="row"><button type="button" class="tbtn" id="tBold" aria-pressed="false" title="Bold"><b>B</b></button><button type="button" class="tbtn" id="tItalic" aria-pressed="false" title="Italic"><i>I</i></button><button type="button" class="tbtn" id="tUpper" aria-pressed="true" title="All capitals">AA</button></span></div>
-              <label>Text colour<input type="color" id="tColor" value="#1f2d4d"></label>
-              <label>Outline colour<input type="color" id="tStroke" value="#ffffff"></label>
-            </div>
-            <div class="rg"><label for="tStrokeW">Outline</label><input type="range" id="tStrokeW" min="0" max="12"></div>
-            <div class="rg"><label for="tCurve">Curve</label><input type="range" id="tCurve" min="-100" max="100" step="5"></div>
-            <div class="rg"><label for="tSpacing">Spacing</label><input type="range" id="tSpacing" min="-5" max="40"></div>
-            <label class="chk"><input type="checkbox" id="tShadow"> Drop shadow</label>
-          </div>
-          <div class="row" id="presets"></div>
-          <div class="rg"><label for="lSize">Size</label><input type="range" id="lSize" min="5" max="100"></div>
-          <div class="rg"><label for="lRot">Rotate</label><input type="range" id="lRot" min="-180" max="180"></div>
-          <label class="chk" id="bgRow"><input type="checkbox" id="lBg"> Remove background from this logo</label>
-          <div class="rg" id="tolRow"><label for="lTol">Sensitivity</label><input type="range" id="lTol" min="10" max="150"></div>
-          <div class="row"><button type="button" class="dl" id="lDup">Duplicate</button><button type="button" class="dl" id="lFlip">Flip</button><button type="button" class="dl" id="lFront">Bring to front</button><button type="button" class="dl" id="lBack">Send to back</button><button type="button" class="dl" id="lDel">Delete</button></div>
-        </div>
       </fieldset>
 
       <fieldset><legend>Size</legend><div class="row" id="sizes"></div></fieldset>
@@ -653,7 +675,7 @@ function setLogoSize(w){
 }
 function syncPanel(){
   syncSizeBar();
-  const l=selLogo();$("lp").style.display=l?"block":"none";if(!l)return;
+  const l=selLogo();$("lp").style.display=l?"block":"none";$("edPanel").classList.toggle("editing",!!l);if(!l)return;
   const isText=l.type==="text";
   $("tp").style.display=isText?"block":"none";$("bgRow").style.display=isText?"none":"flex";
   $("lSize").value=l.w;$("lRot").value=l.rot;$("lBg").checked=l.bg;$("lTol").value=l.tol;$("tolRow").style.display=!isText&&l.bg?"flex":"none";
@@ -693,6 +715,7 @@ $("lTol").oninput=e=>{const l=selLogo();if(l){l.tol=+e.target.value;clearTimeout
 $("lDel").onclick=()=>{if(state.sel)removeLogo(state.sel);};
 $("lDup").onclick=()=>{const l=selLogo();if(!l||cur().logos.length>=MAX_LOGOS)return;
   const n={...l,id:++uid,x:clamp(l.x+6,0,100),y:clamp(l.y+6,0,100)};if(l.t)n.t={...l.t};cur().logos.push(n);state.sel=n.id;refresh();};
+$("lDone").onclick=()=>select(null);
 $("lFlip").onclick=()=>{const l=selLogo();if(l){l.flip=!l.flip;renderAll();}};
 $("lFront").onclick=()=>{const S=cur(),l=selLogo();if(!l)return;S.logos=S.logos.filter(x=>x!==l).concat(l);refresh();};
 $("lBack").onclick=()=>{const S=cur(),l=selLogo();if(!l)return;S.logos=[l].concat(S.logos.filter(x=>x!==l));refresh();};
@@ -817,6 +840,10 @@ document.addEventListener("keydown",e=>{
 });
 // re-render all text once the web fonts have arrived (first visit)
 document.fonts&&document.fonts.ready.then(()=>Object.values(state.sides).forEach(S=>S.logos.forEach(l=>{if(l.type==="text")renderText(l,false);})));
+
+// keep the shirt editor just below the sticky site menu
+function setNavH(){const n=document.querySelector(".ognav");document.documentElement.style.setProperty("--navh",(n?Math.round(n.getBoundingClientRect().height):0)+"px");}
+setNavH();addEventListener("resize",setNavH);new MutationObserver(setNavH).observe(document.body,{subtree:true,attributes:true,attributeFilter:["hidden","style","class"]});
 
 // ---- Own shirt image ----
 $("fBase").onchange=async e=>{
