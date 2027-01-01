@@ -64,17 +64,30 @@ input[type=number]{width:80px}
 .edtools{margin-top:12px}
 .edtools .addtext{justify-content:center}
 #lp{margin-top:0}
-/* One page scroll only (no scrollbar inside the editor).
-   Not editing: the editor column follows you down the page on wide screens.
-   Editing text/logo: the shirt pins under the site menu while the controls scroll past it. */
+/* Wide screens: the editor column stays in view. While editing, the shirt stays fixed at the top of the
+   column and only the text/logo controls below it scroll (they have their own scrollbar).
+   Phones: the shirt pins under the site menu and the page scrolls normally. */
 @media(min-width:761px){
   .grid{align-items:start}
-  .edpanel:not(.editing){position:sticky;top:calc(var(--navh,72px) + 12px)}
+  .edpanel{position:sticky;top:calc(var(--navh,72px) + 12px)}
   .edpanel:not(.editing) .edwrap{max-width:min(420px,calc((100vh - var(--navh,72px) - 250px) * .87));min-width:220px}
+  .edpanel.editing{height:calc(100vh - var(--navh,72px) - 24px);display:flex;flex-direction:column;padding-bottom:12px}
+  .edpanel.editing .edwrap{flex:none;max-width:none}
+  .edpanel.editing .edwrap canvas{width:auto;max-width:100%;height:clamp(140px,calc((100vh - var(--navh,72px)) * .36),400px);margin:0 auto}
+  .edpanel.editing .edtools{flex:1;min-height:0;display:flex;flex-direction:column;margin-top:8px}
+  .edpanel.editing .addtext{flex:none;margin-bottom:8px;flex-wrap:nowrap;gap:6px}
+  .edpanel.editing .sizebar{display:none}
+  .edpanel.editing .tabs{margin-bottom:6px}
+  .edpanel.editing .addtext .dl{padding:5px 8px;font-size:.82rem;white-space:nowrap}
+  .edpanel.editing #lp{flex:1;min-height:90px;overflow-y:scroll;overscroll-behavior:contain;scrollbar-width:auto;scrollbar-color:var(--accent) transparent;border-color:var(--accent)}
+  .edpanel.editing #lp::-webkit-scrollbar{width:12px}
+  .edpanel.editing #lp::-webkit-scrollbar-thumb{background:var(--accent);border-radius:8px;border:3px solid var(--card)}
+  .edpanel.editing .hint,.edpanel.editing .sb-hint{display:none}
 }
-.edpanel.editing .edwrap{position:sticky;top:var(--navh,60px);z-index:5;background:var(--card);max-width:none;margin:0 -20px;padding:8px 20px;border-bottom:1px solid var(--line);box-shadow:0 8px 10px -8px rgba(0,0,0,.18)}
-.edpanel.editing .edwrap canvas{width:auto;max-width:100%;height:clamp(220px,calc(100vh - var(--navh,72px) - 400px),420px);margin:0 auto}
-@media(max-width:760px){.edpanel.editing .edwrap canvas{height:clamp(200px,38vh,380px)}}
+@media(max-width:760px){
+  .edpanel.editing .edwrap{position:sticky;top:var(--navh,60px);z-index:5;background:var(--card);max-width:none;margin:0 -20px;padding:8px 20px;border-bottom:1px solid var(--line);box-shadow:0 8px 10px -8px rgba(0,0,0,.18)}
+  .edpanel.editing .edwrap canvas{width:auto;max-width:100%;height:clamp(200px,38vh,380px);margin:0 auto}
+}
 #lp .dl{padding:8px 12px}
 #tp textarea{font:inherit;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);resize:vertical;min-height:44px}
 #tp select{font:inherit;width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
@@ -807,7 +820,7 @@ function addText(preset){
   }[preset||"text"];
   const l={id:++uid,type:"text",name:"Text",t:{...base,...P.t},x:P.x,y:P.y,w:P.w,rot:0,bg:false,tol:45,flip:false,img:null,orig:null,out:null};
   S.logos.push(l);state.sel=l.id;
-  renderText(l,false).then(()=>{const ta=$("tText");ta.value=l.t.text;ta.focus();ta.select();});
+  renderText(l,false).then(()=>{const ta=$("tText");ta.value=l.t.text;ta.focus({preventScroll:true});ta.select();$("lp").scrollTop=0;});
 }
 $("addText").onclick=()=>addText("text");
 $("addTeam").onclick=()=>addText("team");
