@@ -64,21 +64,17 @@ input[type=number]{width:80px}
 .edtools{margin-top:12px}
 .edtools .addtext{justify-content:center}
 #lp{margin-top:0}
+/* One page scroll only (no scrollbar inside the editor).
+   Not editing: the editor column follows you down the page on wide screens.
+   Editing text/logo: the shirt pins under the site menu while the controls scroll past it. */
 @media(min-width:761px){
   .grid{align-items:start}
-  .edpanel{position:sticky;top:calc(var(--navh,72px) + 12px);max-height:calc(100vh - var(--navh,72px) - 24px);overflow:auto;overscroll-behavior:contain}
-  .edwrap{max-width:min(420px,calc((100vh - var(--navh,72px) - 250px) * .87));min-width:220px}
-  .edpanel.editing .edwrap{max-width:none;margin:0 -20px;padding:6px 20px}
-  .edpanel.editing .edwrap canvas{width:auto;max-width:100%;height:max(260px,calc(100vh - var(--navh,72px) - 420px));max-height:440px;margin:0 auto}
-  .edpanel.editing{padding-top:0}
-  .edpanel.editing .tabs{padding-top:16px}
+  .edpanel:not(.editing){position:sticky;top:calc(var(--navh,72px) + 12px)}
+  .edpanel:not(.editing) .edwrap{max-width:min(420px,calc((100vh - var(--navh,72px) - 250px) * .87));min-width:220px}
 }
-/* while editing, the shirt stays pinned so every change is visible as it happens */
-.edpanel.editing .edwrap{position:sticky;top:0;z-index:5;background:var(--card);padding:6px 0;box-shadow:0 8px 10px -8px rgba(0,0,0,.18)}
-@media(max-width:760px){
-  .edpanel.editing .edwrap{top:var(--navh,60px);max-width:none}
-  .edpanel.editing .edwrap canvas{width:auto;max-width:100%;max-height:40vh;margin:0 auto}
-}
+.edpanel.editing .edwrap{position:sticky;top:var(--navh,60px);z-index:5;background:var(--card);max-width:none;margin:0 -20px;padding:8px 20px;border-bottom:1px solid var(--line);box-shadow:0 8px 10px -8px rgba(0,0,0,.18)}
+.edpanel.editing .edwrap canvas{width:auto;max-width:100%;height:clamp(220px,calc(100vh - var(--navh,72px) - 400px),420px);margin:0 auto}
+@media(max-width:760px){.edpanel.editing .edwrap canvas{height:clamp(200px,38vh,380px)}}
 #lp .dl{padding:8px 12px}
 #tp textarea{font:inherit;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);resize:vertical;min-height:44px}
 #tp select{font:inherit;width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
