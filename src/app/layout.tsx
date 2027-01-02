@@ -3,6 +3,8 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import AdSenseScript from "@/components/AdSenseScript";
+import { ADSENSE_CLIENT } from "@/lib/adsense";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -21,6 +23,8 @@ export const metadata: Metadata = {
   },
   description:
     "One Globe designs and manufactures custom sportswear and apparel: 1,000+ designs, fabric choices, small orders, and a sample before every bulk order.",
+  // Lets Google AdSense confirm this site belongs to the account.
+  other: { "google-adsense-account": ADSENSE_CLIENT },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -31,6 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-white text-ink">
+        <AdSenseScript />
         <Navbar />
         <main className="flex-1">{children}</main>
         <Footer />
